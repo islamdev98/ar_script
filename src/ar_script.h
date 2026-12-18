@@ -4,6 +4,7 @@
 #include "ar_transpiler.h"
 #include "ar_ast.h"
 #include "ar_bytecode.h"
+#include "ar_api_vm.h"
 
 #include <godot_cpp/classes/script_extension.hpp>
 #include <godot_cpp/classes/script_language.hpp>
@@ -28,6 +29,7 @@ class ArScript : public ScriptExtension {
 	std::vector<ar::FunctionInfo> functions;
 	ar::ClassDecl ast;
 	ar::ScriptProgram vm_program;
+	ar::ApiProgram api_program;
 
 	mutable std::mutex instances_mutex;
 	mutable std::set<const void *> instance_owners; // GodotObject* لكل instance
@@ -36,7 +38,7 @@ class ArScript : public ScriptExtension {
 	void revalidate();
 
 protected:
-	static void _bind_methods() {}
+	static void _bind_methods();
 
 public:
 	void set_base_type(const String &p_base) { base_type = p_base; }
@@ -81,5 +83,6 @@ public:
 	const std::vector<ar::FunctionInfo> &get_functions() const { return functions; }
 	const ar::ClassDecl &get_ast() const { return ast; }
 	const ar::ScriptProgram &get_vm_program() const { return vm_program; }
+	const ar::ApiProgram &get_api_program() const { return api_program; }
 	String get_translated_source() const { return translated_source; }
 };

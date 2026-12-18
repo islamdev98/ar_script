@@ -76,7 +76,7 @@ BytecodeProgram compile_expression(const std::string &expression, int source_lin
     return result;
 }
 
-VmResult execute(const BytecodeProgram &program, const std::unordered_map<std::string, double> &variables) {
+VmResult execute(const BytecodeProgram &program, const std::unordered_map<std::string, double> &variables, VmHost *host) {
     VmResult result; if (!program.ok()) { result.error = "Bytecode غير صالح"; return result; }
     std::vector<double> stack; stack.reserve(program.instructions.size());
     for (const Instruction &ins : program.instructions) {
@@ -85,6 +85,16 @@ VmResult execute(const BytecodeProgram &program, const std::unordered_map<std::s
             case OpCode::LoadVariable: { auto local = result.variables.find(ins.name); auto global = variables.find(ins.name); if (local != result.variables.end()) stack.push_back(local->second); else if (global != variables.end()) stack.push_back(global->second); else { result.error = "متغير غير معرّف: " + ins.name; return result; } break; }
             case OpCode::Negate: if (stack.empty()) { result.error = "تجاوز المكدس"; return result; } stack.back() = -stack.back(); break;
             case OpCode::StoreVariable: if (stack.empty()) { result.error = "تجاوز المكدس"; return result; } result.variables[ins.name] = stack.back(); stack.pop_back(); break;
+            case OpCode::CallGodotMethod: {
+                if (!host) { result.error = "استدعاء Godot API بدون Host متصل: " + ins.name; return result; }
+                if (ins.argument_count < 0 || stack.size() < (size_t)ins.argument_count) { result.error = "معاملات غير كافية لاستدعاء " + ins.name; return result; }
+                std::vector<double> call_args((size_t)ins.argument_count);
+                for (int i = ins.argument_count - 1; i >= 0; --i) { call_args[(size_t)i] = stack.back(); stack.pop_back(); }
+                double call_ret = 0.0; std::string call_error;
+                if (!host->call_method(ins.name, call_args, call_ret, call_error)) { result.error = call_error.empty() ? "فشل استدعاء Godot API: " + ins.name : call_error; return result; }
+                stack.push_back(call_ret);
+                break;
+            }
             case OpCode::Return: if (stack.size() != 1) { result.error = "حالة مكدس غير صحيحة"; return result; } result.value = stack.back(); result.ok = true; return result;
             default: {
                 if (stack.size() < 2) { result.error = "تجاوز المكدس"; return result; }
@@ -119,6 +129,28 @@ std::vector<std::string> split_parameters(const std::string &v) {
     }
     if (!trim_line(item).empty()) out.push_back(trim_line(item));
     return out;
+}
+}
+
+namespace {
+bool compile_godot_call_expression(const std::string &expression, int line,
+        std::vector<Instruction> &out, std::string &error) {
+    const std::string clean = trim_line(expression);
+    const size_t open = clean.find('('), close = clean.rfind(')');
+    if (open == std::string::npos || close != clean.size() - 1 || open == 0) return false;
+    const std::string method = trim_line(clean.substr(0, open));
+    for (unsigned char ch : method) if (!(std::isalnum(ch) || ch == '_' || ch >= 0x80)) return false;
+    const auto args = split_parameters(clean.substr(open + 1, close - open - 1));
+    int argc = 0;
+    for (const std::string &arg : args) {
+        BytecodeProgram part = compile_expression(arg, line);
+        if (!part.ok()) { error = part.errors.empty() ? "تعبير معامل غير صالح" : part.errors.front(); return true; }
+        part.instructions.pop_back();
+        out.insert(out.end(), part.instructions.begin(), part.instructions.end());
+        ++argc;
+    }
+    out.push_back({OpCode::CallGodotMethod, 0.0, method, line, argc});
+    return true;
 }
 }
 
@@ -157,10 +189,15 @@ ScriptProgram compile_script_functions(const std::string &source) {
             const std::string expr = trim_line(statement.substr(6));
             if (expr.empty()) { current->body.instructions.push_back({OpCode::PushNumber, 0.0, {}, line_no}); }
             else {
-                BytecodeProgram part = compile_expression(expr, line_no);
-                if (!part.ok()) { current->body.errors.push_back("AR304 سطر " + std::to_string(line_no) + ": " + (part.errors.empty() ? "تعبير غير صالح" : part.errors.front())); continue; }
-                part.instructions.pop_back();
-                current->body.instructions.insert(current->body.instructions.end(), part.instructions.begin(), part.instructions.end());
+                std::string call_error;
+                const bool is_call = compile_godot_call_expression(expr, line_no, current->body.instructions, call_error);
+                if (is_call && !call_error.empty()) { current->body.errors.push_back("AR304 سطر " + std::to_string(line_no) + ": " + call_error); continue; }
+                if (!is_call) {
+                    BytecodeProgram part = compile_expression(expr, line_no);
+                    if (!part.ok()) { current->body.errors.push_back("AR304 سطر " + std::to_string(line_no) + ": " + (part.errors.empty() ? "تعبير غير صالح" : part.errors.front())); continue; }
+                    part.instructions.pop_back();
+                    current->body.instructions.insert(current->body.instructions.end(), part.instructions.begin(), part.instructions.end());
+                }
             }
             current->body.instructions.push_back({OpCode::Return, 0.0, {}, line_no});
             continue;
@@ -176,16 +213,30 @@ ScriptProgram compile_script_functions(const std::string &source) {
             if (type_colon != std::string::npos) name = trim_line(name.substr(0, type_colon));
             const std::string expr = trim_line(statement.substr(eq + 1));
             if (name.empty() || expr.empty()) { current->body.errors.push_back("AR305 سطر " + std::to_string(line_no) + ": إسناد غير مكتمل"); continue; }
-            BytecodeProgram part = compile_expression(expr, line_no);
-            if (!part.ok()) { current->body.errors.push_back("AR306 سطر " + std::to_string(line_no) + ": " + (part.errors.empty() ? "تعبير غير صالح" : part.errors.front())); continue; }
-            part.instructions.pop_back();
-            current->body.instructions.insert(current->body.instructions.end(), part.instructions.begin(), part.instructions.end());
+            std::string call_error;
+            const bool is_call = compile_godot_call_expression(expr, line_no, current->body.instructions, call_error);
+            if (is_call && !call_error.empty()) { current->body.errors.push_back("AR306 سطر " + std::to_string(line_no) + ": " + call_error); continue; }
+            if (!is_call) {
+                BytecodeProgram part = compile_expression(expr, line_no);
+                if (!part.ok()) { current->body.errors.push_back("AR306 سطر " + std::to_string(line_no) + ": " + (part.errors.empty() ? "تعبير غير صالح" : part.errors.front())); continue; }
+                part.instructions.pop_back();
+                current->body.instructions.insert(current->body.instructions.end(), part.instructions.begin(), part.instructions.end());
+            }
             current->body.instructions.push_back({OpCode::StoreVariable, 0.0, name, line_no});
             continue;
         }
+        // Godot Object method statement / expression.
+        {
+            std::string call_error;
+            const bool is_call = compile_godot_call_expression(statement, line_no, current->body.instructions, call_error);
+            if (is_call) {
+                if (!call_error.empty()) current->body.errors.push_back("AR308 سطر " + std::to_string(line_no) + ": " + call_error);
+                else current->body.instructions.push_back({OpCode::StoreVariable, 0.0, "__discard", line_no});
+                continue;
+            }
+        }
         BytecodeProgram part = compile_expression(statement, line_no);
         if (!part.ok()) { current->body.errors.push_back("AR307 سطر " + std::to_string(line_no) + ": تعليمة غير مدعومة: " + statement); continue; }
-        // Expression statements evaluate then discard. Store into an internal throwaway local.
         part.instructions.pop_back();
         current->body.instructions.insert(current->body.instructions.end(), part.instructions.begin(), part.instructions.end());
         current->body.instructions.push_back({OpCode::StoreVariable, 0.0, "__discard", line_no});
@@ -198,7 +249,7 @@ ScriptProgram compile_script_functions(const std::string &source) {
 }
 
 VmResult execute_function(const ScriptProgram &program, const std::string &function_name,
-        const std::vector<double> &arguments, const std::unordered_map<std::string, double> &globals) {
+        const std::vector<double> &arguments, const std::unordered_map<std::string, double> &globals, VmHost *host) {
     VmResult result;
     if (!program.ok()) { result.error = program.errors.front(); return result; }
     const auto found = program.functions.find(function_name);
@@ -208,7 +259,7 @@ VmResult execute_function(const ScriptProgram &program, const std::string &funct
     if (arguments.size() != fn.parameters.size()) { result.error = "عدد معاملات غير صحيح للدالة: " + function_name; return result; }
     std::unordered_map<std::string, double> scope = globals;
     for (size_t i = 0; i < arguments.size(); ++i) scope[fn.parameters[i]] = arguments[i];
-    result = execute(fn.body, scope);
+    result = execute(fn.body, scope, host);
     // Return local state separately; parameters and assigned locals are available for inspection.
     return result;
 }

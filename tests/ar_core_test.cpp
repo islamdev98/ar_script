@@ -6,11 +6,41 @@
 #include "../src/ar_ast.h"
 #include "../src/ar_normalize.h"
 #include "../src/ar_bytecode.h"
+#include "../src/ar_api_vm.h"
 
 #include <iostream>
 #include <string>
 
 using namespace ar;
+
+struct TestGodotHost final : VmHost {
+    std::vector<std::string> calls;
+    bool call_method(const std::string &method, const std::vector<double> &args, double &ret, std::string &error) override {
+        calls.push_back(method);
+        if (method == "set_health") { if (args.size() != 1) { error = "expected one arg"; return false; } ret = args[0]; return true; }
+        if (method == "get_score") { if (!args.empty()) { error = "expected no args"; return false; } ret = 77.0; return true; }
+        error = "unknown method: " + method; return false;
+    }
+};
+
+
+struct TestApiHost final : ApiHost {
+    std::vector<std::string> calls;
+    std::unordered_map<std::string, ApiValue> properties{{"title", std::string("old")}, {"visible", true}};
+    std::vector<ApiValue> printed;
+    bool call_method(const std::string &name, const std::vector<ApiValue> &args, ApiValue &ret, std::string &error) override {
+        calls.push_back(name);
+        if (name == "set_title" && args.size() == 1 && std::holds_alternative<std::string>(args[0])) { properties["title"] = args[0]; ret = std::monostate{}; return true; }
+        if (name == "is_visible" && args.empty()) { ret = true; return true; }
+        if (name == "get_count" && args.empty()) { ret = int64_t(7); return true; }
+        if (name == "emit_signal" && !args.empty() && std::holds_alternative<std::string>(args[0])) { ret = std::monostate{}; return true; }
+        error = "unknown method or invalid argument: " + name; return false;
+    }
+    bool get_property(const std::string &name, ApiValue &value, std::string &error) override { auto it=properties.find(name);if(it==properties.end()){error="missing property: "+name;return false;}value=it->second;return true; }
+    bool set_property(const std::string &name, const ApiValue &value, std::string &error) override { if(!has_property(name)){error="missing property: "+name;return false;}properties[name]=value;return true; }
+    bool has_property(const std::string &name) override { return properties.count(name)!=0; }
+    void print_value(const ApiValue &value) override { printed.push_back(value); }
+};
 
 static int failures = 0;
 #define CHECK(cond)                                                              \
@@ -171,6 +201,47 @@ int main(int argc, char **argv) {
 		CHECK(!execute_function(script, "غير_موجودة").ok);
 		auto bad = compile_script_functions("func bad():\n    this_is_not_supported()\n");
 		CHECK(bad.ok()); CHECK(!execute_function(bad, "bad").ok);
+	}
+
+	// ---- Godot Object API bridge (host-independent contract) ----
+	{
+		auto translated = translate_to_gdscript(R"AR(دالة اضبط_الصحة(قيمة):
+    set_health(قيمة)
+    ارجع get_score()
+)AR");
+		auto program = compile_script_functions(translated.source);
+		TestGodotHost host;
+		auto result = execute_function(program, "اضبط_الصحة", {125.0}, {}, &host);
+		CHECK(translated.ok()); CHECK(program.ok()); CHECK(result.ok); CHECK(result.value == 77.0);
+		CHECK(host.calls.size() == 2 && host.calls[0] == "set_health" && host.calls[1] == "get_score");
+		auto no_host = execute_function(program, "اضبط_الصحة", {125.0});
+		CHECK(!no_host.ok && no_host.error.find("Host") != std::string::npos);
+	}
+
+	// ---- Variant-aware Godot API VM: strings, bools, properties, print, signals ----
+	{
+		auto translated = translate_to_gdscript(R"AR(دالة حدّث_الواجهة(عنوان):
+    self.title = عنوان
+    set_title(عنوان)
+    visible = false
+    اطبع("تم التحديث")
+    emit_signal("updated", عنوان)
+    ارجع is_visible()
+)AR");
+		auto program = compile_api_script(translated.source);
+		TestApiHost host;
+		auto result = execute_api_function(program, "حدّث_الواجهة", {std::string("الرئيسية")}, {}, &host);
+		CHECK(translated.ok()); CHECK(program.ok()); CHECK(result.ok); CHECK(std::holds_alternative<bool>(result.value));
+		CHECK(std::get<std::string>(host.properties["title"]) == "الرئيسية");
+		CHECK(std::get<bool>(host.properties["visible"]) == false);
+		CHECK(host.printed.size() == 1 && std::get<std::string>(host.printed[0]) == "تم التحديث");
+		CHECK(host.calls.size() == 3 && host.calls[0] == "set_title" && host.calls[1] == "emit_signal" && host.calls[2] == "is_visible");
+		auto missing = execute_api_function(program, "حدّث_الواجهة", {std::string("x")}, {}, nullptr);
+		CHECK(!missing.ok);
+		auto int_source = translate_to_gdscript("دالة عدد():\n    ارجع get_count()\n");
+		auto int_program = compile_api_script(int_source.source);
+		auto int_result = execute_api_function(int_program, "عدد", {}, {}, &host);
+		CHECK(int_result.ok && std::holds_alternative<int64_t>(int_result.value) && std::get<int64_t>(int_result.value) == 7);
 	}
 
 	// ---- Bytecode compiler + VM ----

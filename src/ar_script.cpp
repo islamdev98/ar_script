@@ -194,6 +194,9 @@ std::string to_utf8(const String &s) {
 // ---------------------------------------------------------------------------
 // ArScript
 // ---------------------------------------------------------------------------
+void ArScript::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("get_translated_source"), &ArScript::get_translated_source);
+}
 ScriptLanguage *ArScript::_get_language() const {
 	return ArLanguage::get_singleton();
 }
@@ -207,6 +210,7 @@ void ArScript::revalidate() {
 	functions = r.functions;
 	ast = parsed.ast;
 	vm_program = ar::compile_script_functions(translated.source);
+	api_program = ar::compile_api_script(translated.source);
 	translated_source = String::utf8(translated.source.c_str(), (int)translated.source.size());
 }
 

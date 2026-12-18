@@ -14,7 +14,7 @@ CXX = os.environ.get("CXX", "g++")
 exe = os.path.join(tempfile.mkdtemp(), "ar_core_test")
 cmd = [CXX, "-std=c++17", "-O1", "-Wall", "-Wextra", "-o", exe,
        os.path.join(HERE, "ar_core_test.cpp"), os.path.join(ROOT, "src", "ar_lint.cpp"),
-       os.path.join(ROOT, "src", "ar_transpiler.cpp"), os.path.join(ROOT, "src", "ar_ast.cpp"), os.path.join(ROOT, "src", "ar_bytecode.cpp")]
+       os.path.join(ROOT, "src", "ar_transpiler.cpp"), os.path.join(ROOT, "src", "ar_ast.cpp"), os.path.join(ROOT, "src", "ar_bytecode.cpp"), os.path.join(ROOT, "src", "ar_api_vm.cpp")]
 print(" ".join(cmd))
 subprocess.run(cmd, check=True)
 

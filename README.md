@@ -46,7 +46,7 @@ ctest --test-dir build-tests -C Release --output-on-failure
 - `src/ar_transpiler.*`: المحوّل الأصلي.
 - `src/ar_lint.*`: الفحص البنيوي.
 - `src/ar_script.*`: Resource وScriptInstance shell.
-- `src/ar_runtime.h`: عقد الـ Runtime المنتظر.
+- `src/ar_runtime.h`: عقد الـ Runtime المستخدم بواسطة الـ VM والـ ScriptInstance.
 - `src/ar_language.*`: تكامل محرر Godot واللغة.
 
 ## AST/parser update
@@ -55,9 +55,30 @@ The native front-end now builds a declaration AST for `class_name`, `extends`, f
 
 ### Latest native runtime work
 
-The current development snapshot adds per-Node script property storage and a tested numeric-expression bytecode VM. See `docs/IMPLEMENTATION_STATUS.md` for exact scope and limitations. The VM is a foundation and is not yet wired to execute full `.ar` function bodies.
+The current snapshot adds per-Node script property storage, a numeric function VM, and a separate typed primitive API VM. See `docs/IMPLEMENTATION_STATUS.md` for exact scope and limitations.
 
 
 ### Native VM progress
 
-A first native numeric function VM is now included. It supports a constrained subset of translated function bodies (numeric parameters, assignments, arithmetic expressions and `return`) and is registered as the ScriptInstance method-call backend. It is not yet a complete general-purpose `.ar` runtime: control flow, strings/collections, Godot API calls, lifecycle dispatch, signals, inheritance and debugging are still pending. See `docs/IMPLEMENTATION_STATUS.md` before relying on the current subset.
+The native runtime currently executes a documented subset of function bodies. The typed API VM handles primitive values and direct calls to the owning Node; this is not a complete general-purpose `.ar` runtime. Control flow, collections, arbitrary Object values, lifecycle dispatch, inheritance and debugging remain incomplete.
+
+
+## Godot API calls (typed primitive phase)
+
+The native API VM can call methods on the Node that owns the `.ar` script. It supports `int`/`float`, `bool`, `String`, and `null` arguments/returns, primitive owner property reads/writes, `print()` (also Arabic `اطبع()`), and `emit_signal()` through the owner. Examples are in `examples/godot_api_calls.ar`.
+
+This is not yet unrestricted Godot `Variant` support: Object/Node values, `get_node()` chaining, Vector/Color/Transform values, arrays/dictionaries, static ClassDB calls, and Callable are not supported. The C++ core tests use a fake host; the GDExtension adapter still needs a real Godot 4.7 build/runtime verification.
+
+## Recommended workflow: `.ar` → native GDScript (Godot 4.7)
+
+The recommended product path is now **transpile to real GDScript**, not the experimental standalone VM. This lets Godot's own GDScript compiler/runtime provide execution, inherited Node behavior, Inspector integration, signals, debugger support, and export behavior.
+
+1. Build and install the `ar_script` GDExtension as described above (the extension provides the `.ar` resource loader and native translator).
+2. Enable **Project → Project Settings → Plugins → Ar Script**.
+3. Use **Project → Tools → Ar Script: Attach .ar to Selected Node...** after selecting a Node in the Scene tree.
+4. The plugin writes generated scripts under `res://ar_generated/` and attaches the generated `.gd` Script to the selected Node. The `.ar` file remains the editable source of truth.
+5. The plugin regenerates generated files when the project filesystem changes. Generated `.gd` files are ordinary project scripts, so Godot's normal parser, debugger and exporter operate on them.
+
+Each generated script has a companion `.gd.map.json` file containing the original `.ar` path and a generated-line-to-source-line table. Keyword translation currently preserves line positions; an automatically inserted default `extends Node` line is marked as synthetic (`0`) in the map. Godot's built-in debugger will initially show generated `.gd` paths/lines; the map is the basis for source-aware navigation and diagnostics, not a debugger UI integration yet.
+
+The previous `ScriptExtension` + native VM route remains in the source as an experimental backend, but it is no longer the recommended execution path for the user-facing language. The generated GDScript path is the priority.
