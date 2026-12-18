@@ -76,13 +76,13 @@ int main(int argc, char **argv) {
 	CHECK(cf("اِذا"));
 	CHECK(cf("أَرْجِع"));
 	CHECK(cf("ارجع"));
-	CHECK(cf("أخيراً"));
-	CHECK(cf("أخيراَ")); // تنوين فتح مكتوب بصيغة تانية
+	CHECK(!cf("أخيراً"));
+	CHECK(!cf("أخيراَ")); // صيغة Python-only ليست من GDScript
 	CHECK(cf("وإِلا"));
 	CHECK(cf("بينـــما")); // تطويل
 	CHECK(cf("لكل"));
-	CHECK(cf("حاول"));
-	CHECK(cf("امسك"));
+	CHECK(!cf("حاول"));
+	CHECK(!cf("امسك"));
 	CHECK(cf("كسر"));
 	CHECK(cf("استمرار"));
 	CHECK(cf("طابق"));
@@ -113,13 +113,13 @@ int main(int argc, char **argv) {
 	CHECK(L("ن = 'a\\\nb'\n").ok()); // نص مكمّل بشرطة مائلة عكسية
 	CHECK(L("س = 1 + \\\n    2\n").ok());
 	CHECK(L("دالة ف():\r\n    ارجع 1\r\n").ok()); // CRLF
-	CHECK(L("غير_متزامن دالة ف():\n    تجاوز\n").ok());
+	CHECK(L("دالة ف():\n    تجاوز\n").ok());
 	CHECK(L("اذا س:  # تعليق\n    تجاوز\n").ok());
 	CHECK(L("ز = {\"a\": 1}\n").ok()); // ':' جوه أقواس مش header
 	CHECK(L("ن = \"قوس ( مش مقفول جوه نص\"\n").ok());
 	CHECK(L("# ( تعليق فيه قوس\nس = 1\n").ok());
 	{
-		auto r = L("غير_متزامن دالة تحميل():\n    تجاوز\n");
+		auto r = L("دالة تحميل():\n    تجاوز\n");
 		CHECK(r.functions.size() == 1 && r.functions[0].name == "تحميل");
 	}
 
@@ -161,6 +161,83 @@ int main(int argc, char **argv) {
 	{
 		auto tr = translate_to_gdscript(R"AR(س = "نص مفتوح)AR");
 		CHECK(!tr.ok() && tr.diagnostics[0].code == "AR101");
+	}
+
+	// ---- GDScript grammar surface: native syntax passes through, Arabic aliases translate ----
+	{
+		auto tr = translate_to_gdscript(R"AR(@أداة
+@تصدير_مدى(0, 100, 1)
+@جاهز_عند_البدء
+متغير السرعة: float = 4.0
+ثابت الحالات = {"واقف": 0, "يجري": 1}
+تعداد الحالة {واقف, يجري, يقفز}
+
+اسم_الصنف لاعب
+يمتد CharacterBody2D
+
+إشارة الصحة_تغيرت(القيمة_القديمة: int, القيمة_الجديدة: int)
+
+دالة _physics_process(دلتا: float) -> void:
+    اذا is_on_floor():
+        velocity.x = move_toward(velocity.x, 0.0, السرعة * دلتا)
+    وإلا_إذا velocity.x > 0.0:
+        velocity.x -= السرعة * دلتا
+    وإلا:
+        velocity.x += السرعة * دلتا
+    move_and_slide()
+
+ساكن دالة احسب(قيمة: int) -> int:
+    ارجع قيمة * 2
+
+@استدعاء_شبكي("authority", "call_local")
+دالة انتظر_الحدث() -> void:
+    انتظر get_tree().create_timer(1.0).timeout
+
+دالة طابق_الحالة(قيمة: int) -> String:
+    طابق قيمة:
+        0:
+            ارجع "واقف"
+        _ عندما قيمة > 0:
+            ارجع "متحرك"
+        _:
+            ارجع "مجهول"
+
+دالة اصنع_قائمة() -> Array[Node]:
+    متغير العناصر: Array[Node] = []
+    العناصر.append(self)
+    ارجع العناصر
+
+دالة اصنع_دالة() -> Callable:
+    متغير مضاعف = func(قيمة: int) -> int: ارجع قيمة * 2
+    ارجع مضاعف
+
+class داخلي:
+    متغير قيمة: int = 1
+    دالة اقرأ() -> int:
+        ارجع قيمة
+)AR");
+		CHECK(tr.ok());
+		CHECK(tr.source.find("@export_range(0, 100, 1)") != std::string::npos);
+		CHECK(tr.source.find("@onready") != std::string::npos);
+		CHECK(tr.source.find("@tool") != std::string::npos);
+		CHECK(tr.source.find("@rpc(\"authority\", \"call_local\")") != std::string::npos);
+		CHECK(tr.source.find("enum الحالة") != std::string::npos);
+		CHECK(tr.source.find("class_name لاعب") != std::string::npos);
+		CHECK(tr.source.find("extends CharacterBody2D") != std::string::npos);
+		CHECK(tr.source.find("signal الصحة_تغيرت") != std::string::npos);
+		CHECK(tr.source.find("static func احسب") != std::string::npos);
+		CHECK(tr.source.find("await get_tree()") != std::string::npos);
+		CHECK(tr.source.find("match قيمة") != std::string::npos);
+		CHECK(tr.source.find("_ when قيمة > 0") != std::string::npos);
+		CHECK(tr.source.find("Array[Node]") != std::string::npos);
+		CHECK(tr.source.find("func(قيمة: int) -> int") != std::string::npos);
+		CHECK(tr.source.find("class داخلي:") != std::string::npos);
+	}
+	{
+		// Python-only words are intentionally not rewritten into invalid GDScript.
+		auto tr = translate_to_gdscript("حاول:\n    امسك استثناء:\n        تجاوز\n");
+		CHECK(tr.source.find("حاول:") != std::string::npos);
+		CHECK(tr.source.find("امسك استثناء:") != std::string::npos);
 	}
 
 	// ---- AST declaration parser ----

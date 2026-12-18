@@ -4,9 +4,52 @@ extends EditorPlugin
 const GENERATED_DIR := "res://ar_generated"
 const MENU_ATTACH := "Ar Script: Attach .ar to Selected Node..."
 const MENU_REGENERATE := "Ar Script: Regenerate All .ar Scripts"
+const MENU_OPEN_EDITOR := "Ar Script: Open Arabic Editor..."
+
+const AR_KEYWORDS := [
+	"اذا", "إذا", "وإلا", "والا", "بينما", "لكل",
+	"في", "أو", "او", "دالة", "داله", "فئة",
+	"تعداد", "ساكن", "عندما", "إلا_إذا", "وإلا_إذا", "كـ",
+	"تحميل_مسبق", "تحميل", "تصدير", "تصدير_متعدد", "تصدير_متعدد_الأسطر", "تصدير_مخزن",
+	"تصدير_تجاوز", "تصدير_مجموعة", "تصدير_قسم", "تصدير_علامة", "تصدير_أعلام", "تصدير_أعلام_عامة",
+	"تحرير_المجموعة", "أداة", "محرر_فقط", "تلميح", "تصدير_مدى", "تصدير_قائمة",
+	"تصدير_ملف", "تصدير_مجلد", "تصدير_ملف_عام", "تصدير_مجلد_عام", "تصدير_لون_بلا_شفافية", "تصدير_مسار_عقدة",
+	"تصدير_أعلام_ثنائية", "تصدير_أعلام_فيزيائية_ثنائية", "تصدير_أعلام_ثلاثية", "تصدير_أعلام_فيزيائية_ثلاثية", "تصدير_مخصص", "تصدير_زر_محرر",
+	"جاهز_عند_البدء", "استدعاء_شبكي", "أيقونة", "تفريغ_ساكن", "مجرد", "تحذير_تجاهل",
+	"تعطيل_التحذيرات", "تفعيل_التحذيرات", "متغير", "متغيّر", "ثابت", "إشارة",
+	"اشارة", "يمتد", "اسم_الصنف", "صنف", "ارجع", "أرجع",
+	"كسر", "استمرار", "تجاوز", "لاشيء", "لا_شيء", "صحيح",
+	"خطأ", "هو", "ليس", "و", "حاول", "امسك",
+	"أخيراً", "أخيرا", "مع", "كال", "انبعث", "تأكد",
+	"تاكد", "احذف", "ارفع", "بسبب", "لامبدا", "لامدا",
+	"عالمي", "غير_محلي", "غير_متزامن", "انتظر", "طابق", "حالة",
+	"ذاتية", "كائن_أساسي", "يساوي", "لا_يساوي", "أكبر", "أصغر",
+	"أكبر_أو_يساوي", "أصغر_أو_يساوي", "زائد", "ناقص", "ضرب", "قسمة",
+	"باقي", "أس"
+]
+
+const BUILTIN_KEYWORDS := [
+	"func", "var", "const", "signal", "enum", "class_name", "extends",
+	"static", "if", "elif", "else", "for", "while", "match", "when", "enum", "class",
+	"return", "break", "continue", "pass", "await", "assert", "as", "in",
+	"self", "super", "true", "false", "null", "and", "or", "not", "is", "get", "set"
+]
+
+const BUILTIN_FUNCTIONS := [
+	"print", "preload", "load", "is_instance_valid", "typeof", "str", "int",
+	"float", "bool", "len", "range", "min", "max", "abs", "clamp", "lerp",
+	"snapped", "wrapf", "wrapi", "assert", "push_error", "push_warning"
+]
 
 var _file_dialog: FileDialog
 var _is_scanning := false
+var _ar_dialog: FileDialog
+var _ar_dock: VBoxContainer
+var _ar_editor: CodeEdit
+var _ar_status: Label
+var _current_ar_path := ""
+var _current_ar_resource: Resource
+var _completion_class := "Node"
 
 func _enter_tree() -> void:
 	_file_dialog = FileDialog.new()
@@ -17,16 +60,279 @@ func _enter_tree() -> void:
 	get_editor_interface().get_base_control().add_child(_file_dialog)
 	add_tool_menu_item(MENU_ATTACH, _open_attach_dialog)
 	add_tool_menu_item(MENU_REGENERATE, _regenerate_all)
+	add_tool_menu_item(MENU_OPEN_EDITOR, _open_ar_editor_dialog)
+	_build_ar_editor()
 	get_editor_interface().get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
 	call_deferred("_regenerate_all")
 
 func _exit_tree() -> void:
 	remove_tool_menu_item(MENU_ATTACH)
 	remove_tool_menu_item(MENU_REGENERATE)
+	remove_tool_menu_item(MENU_OPEN_EDITOR)
+	if is_instance_valid(_ar_dock):
+		remove_control_from_bottom_panel(_ar_dock)
+		_ar_dock.queue_free()
+	if is_instance_valid(_ar_dialog):
+		_ar_dialog.queue_free()
 	if get_editor_interface().get_resource_filesystem().filesystem_changed.is_connected(_on_filesystem_changed):
 		get_editor_interface().get_resource_filesystem().filesystem_changed.disconnect(_on_filesystem_changed)
 	if is_instance_valid(_file_dialog):
 		_file_dialog.queue_free()
+
+func _build_ar_editor() -> void:
+	_ar_dock = VBoxContainer.new()
+	_ar_dock.name = "ArScriptEditor"
+	_ar_dock.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var toolbar := HBoxContainer.new()
+	_ar_dock.add_child(toolbar)
+	var open_button := Button.new()
+	open_button.text = "فتح ملف .ar"
+	open_button.pressed.connect(_open_ar_editor_dialog)
+	toolbar.add_child(open_button)
+	var save_button := Button.new()
+	save_button.text = "حفظ وترجمة"
+	save_button.pressed.connect(_save_ar_editor)
+	toolbar.add_child(save_button)
+	var complete_button := Button.new()
+	complete_button.text = "إكمال ذكي  Ctrl+Space"
+	complete_button.pressed.connect(_request_completion)
+	toolbar.add_child(complete_button)
+	_ar_status = Label.new()
+	_ar_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ar_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	toolbar.add_child(_ar_status)
+	_ar_editor = CodeEdit.new()
+	_ar_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ar_editor.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ar_editor.gutters_draw_line_numbers = true
+	_ar_editor.gutters_draw_fold_gutter = true
+	_ar_editor.line_folding = true
+	_ar_editor.indent_automatic = true
+	_ar_editor.code_completion_enabled = true
+	_ar_editor.code_completion_prefixes = ["."]
+	_ar_editor.auto_brace_completion_enabled = true
+	_ar_editor.auto_brace_completion_highlight_matching = true
+	_ar_editor.indent_size = 4
+	_ar_editor.indent_use_spaces = true
+	_ar_editor.add_auto_brace_completion_pair("(", ")")
+	_ar_editor.add_auto_brace_completion_pair("[", "]")
+	_ar_editor.add_auto_brace_completion_pair("{", "}")
+	_ar_editor.add_auto_brace_completion_pair("\"", "\"")
+	_ar_editor.add_auto_brace_completion_pair(", ")
+	_ar_editor.code_completion_requested.connect(_populate_semantic_completion)
+	_ar_editor.text_changed.connect(_on_ar_editor_text_changed)
+	_ar_editor.syntax_highlighter = _make_ar_highlighter()
+	_ar_dock.add_child(_ar_editor)
+	add_control_to_bottom_panel(_ar_dock, "Ar Script")
+	_ar_dock.visible = false
+	_ar_dialog = FileDialog.new()
+	_ar_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_ar_dialog.access = FileDialog.ACCESS_RESOURCES
+	_ar_dialog.add_filter("*.ar ; Ar Script source")
+	_ar_dialog.file_selected.connect(_open_ar_source)
+	get_editor_interface().get_base_control().add_child(_ar_dialog)
+
+func _make_ar_highlighter() -> CodeHighlighter:
+	var highlighter := CodeHighlighter.new()
+	var keyword_color := Color("e6a15a")
+	var builtin_color := Color("77b7e8")
+	var type_color := Color("65c9b0")
+	highlighter.number_color = Color("a9c98a")
+	highlighter.function_color = Color("d8bd75")
+	highlighter.symbol_color = Color("d0d0d0")
+	for word in AR_KEYWORDS:
+		highlighter.add_keyword_color(word, keyword_color)
+	for word in BUILTIN_KEYWORDS:
+		highlighter.add_keyword_color(word, keyword_color)
+	for word in BUILTIN_FUNCTIONS:
+		highlighter.add_keyword_color(word, builtin_color)
+	for word in ["Node", "Node2D", "Node3D", "Control", "CharacterBody2D", "CharacterBody3D", "RigidBody2D", "RigidBody3D", "Area2D", "Area3D", "Vector2", "Vector3", "Color", "String", "Array", "Dictionary", "Callable", "Signal", "Variant", "bool", "int", "float"]:
+		highlighter.add_keyword_color(word, type_color)
+	highlighter.add_color_region("#", "", Color("83a58a"), true)
+	highlighter.add_color_region("\"\"\"", "\"\"\"", Color("b7a0d8"))
+	highlighter.add_color_region("'''", "'''", Color("b7a0d8"))
+	highlighter.add_color_region("\"", "\"", Color("b7a0d8"))
+	highlighter.add_color_region("'", "'", Color("b7a0d8"))
+	return highlighter
+
+func _open_ar_editor_dialog() -> void:
+	_ar_dialog.popup_centered_ratio(0.7)
+
+func _open_ar_source(path: String) -> void:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_ar_status.text = "تعذر فتح الملف: " + path
+		return
+	_current_ar_path = path
+	_ar_editor.text = file.get_as_text()
+	file.close()
+	_current_ar_resource = ResourceLoader.load(path, "ArScript", ResourceLoader.CACHE_MODE_REPLACE)
+	_ar_status.text = path
+	_ar_dock.visible = true
+	make_bottom_panel_item_visible(_ar_dock)
+	_ar_editor.grab_focus()
+	_refresh_completion_context()
+
+func _save_ar_editor() -> void:
+	if _current_ar_path.is_empty():
+		_ar_status.text = "افتح ملف .ar أولاً"
+		return
+	var file := FileAccess.open(_current_ar_path, FileAccess.WRITE)
+	if file == null:
+		_ar_status.text = "فشل حفظ الملف"
+		return
+	file.store_string(_ar_editor.text)
+	file.close()
+	if _current_ar_resource != null:
+		_current_ar_resource.call("set_source_code", _ar_editor.text)
+		ResourceSaver.save(_current_ar_resource, _current_ar_path)
+	var generated := _generate_one(_current_ar_path)
+	_ar_status.text = "تم الحفظ والترجمة" if not generated.is_empty() else "تم الحفظ، لكن الترجمة فشلت"
+	_refresh_completion_context()
+
+func _on_ar_editor_text_changed() -> void:
+	_refresh_completion_context()
+
+func _refresh_completion_context() -> void:
+	if not is_instance_valid(_ar_editor):
+		return
+	_completion_class = "Node"
+	var source := _ar_editor.text
+	var extends_match := RegEx.new()
+	extends_match.compile("(?m)^\\s*(?:يمتد|extends)\\s+([A-Za-z_][A-Za-z0-9_]*)")
+	var found := extends_match.search(source)
+	if found != null and ClassDB.class_exists(found.get_string(1)):
+		_completion_class = found.get_string(1)
+
+func _request_completion() -> void:
+	if not is_instance_valid(_ar_editor):
+		return
+	_ar_editor.request_code_completion(true)
+
+func _populate_semantic_completion() -> void:
+	if not is_instance_valid(_ar_editor):
+		return
+	var line_index := _ar_editor.get_caret_line()
+	var column := _ar_editor.get_caret_column()
+	var line_text := _ar_editor.get_line(line_index).substr(0, column)
+	var after_dot := line_text.ends_with(".")
+	var options := {}
+	if after_dot:
+		_add_type_members(options, _infer_receiver_class(line_text))
+	else:
+		if _is_type_completion_context(line_text):
+			for class_id in ClassDB.get_class_list():
+				options[class_id] = [CodeEdit.KIND_CLASS, class_id]
+		for word in AR_KEYWORDS:
+			options[word] = [CodeEdit.KIND_PLAIN_TEXT, word]
+		for word in BUILTIN_KEYWORDS:
+			options[word] = [CodeEdit.KIND_PLAIN_TEXT, word]
+		for word in BUILTIN_FUNCTIONS:
+			options[word] = [CodeEdit.KIND_FUNCTION, word + "()"]
+		_add_current_file_symbols(options)
+		_add_class_members(options, _completion_class)
+	for label in options:
+		var item: Array = options[label]
+		_ar_editor.add_code_completion_option(item[0], label, item[1])
+	_ar_editor.update_code_completion_options(true)
+
+func _is_type_completion_context(line_text: String) -> bool:
+	var type_context := RegEx.new()
+	type_context.compile("(?:يمتد|extends|:)\\s*[A-Za-z_\\p{L}]*$")
+	return type_context.search(line_text) != null
+
+func _infer_receiver_class(line_text: String) -> String:
+	if line_text.ends_with(")."):
+		return "Node"
+		return "Node"
+	var receiver_regex := RegEx.new()
+	receiver_regex.compile("([\\p{L}_][\\p{L}\\p{N}_]*)\\s*\\.$")
+	var receiver_match := receiver_regex.search(line_text)
+	if receiver_match == null:
+		return _completion_class
+	var receiver := receiver_match.get_string(1)
+	if receiver in ["self", "ذاتية", "owner"]:
+		return _completion_class
+	var source := _ar_editor.text
+	var typed_regex := RegEx.new()
+	typed_regex.compile("(?m)(?:var|متغير|متغيّر|const|ثابت)\\s+" + receiver + "\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*)(?:\\[[^\\]]+\\])?")
+	var typed_match := typed_regex.search(source)
+	if typed_match != null:
+		return typed_match.get_string(1)
+	var inferred_regex := RegEx.new()
+	inferred_regex.compile("(?m)(?:var|متغير|متغيّر)\\s+" + receiver + "\\s*:=\\s*\\$")
+	if inferred_regex.search(source) != null:
+		return "Node"
+	return _completion_class
+
+func _add_type_members(options: Dictionary, type_name: String) -> void:
+	var builtin_members := {
+		"Vector2": ["x", "y", "length", "length_squared", "normalized", "angle", "rotated", "distance_to", "direction_to", "dot", "lerp", "move_toward"],
+		"Vector2i": ["x", "y", "length", "length_squared", "distance_to", "dot"],
+		"Vector3": ["x", "y", "z", "length", "length_squared", "normalized", "distance_to", "direction_to", "dot", "cross", "lerp", "move_toward", "rotated"],
+		"Vector3i": ["x", "y", "z", "length", "length_squared", "distance_to", "dot", "cross"],
+		"Color": ["r", "g", "b", "a", "hex", "to_html", "lerp", "darkened", "lightened", "inverted"],
+		"String": ["length", "is_empty", "contains", "begins_with", "ends_with", "find", "replace", "split", "substr", "to_int", "to_float", "to_upper", "to_lower", "strip_edges"],
+		"Array": ["size", "is_empty", "append", "push_back", "push_front", "pop_back", "pop_front", "clear", "has", "find", "erase", "sort", "reverse", "duplicate"],
+		"Dictionary": ["size", "is_empty", "has", "get", "keys", "values", "clear", "erase", "merge", "duplicate"]
+	}
+	if builtin_members.has(type_name):
+		for member in builtin_members[type_name]:
+			var kind := CodeEdit.KIND_MEMBER
+			var insert_text := member
+			if member in ["length", "length_squared", "normalized", "angle", "is_empty", "size", "append", "push_back", "push_front", "pop_back", "pop_front", "clear", "has", "find", "replace", "split", "substr", "to_int", "to_float", "to_upper", "to_lower", "strip_edges", "contains", "begins_with", "ends_with", "distance_to", "direction_to", "dot", "cross", "lerp", "move_toward", "rotated", "darkened", "lightened", "inverted", "to_html", "get", "keys", "values", "erase", "merge", "duplicate", "sort", "reverse"]:
+				kind = CodeEdit.KIND_FUNCTION
+				insert_text += "()"
+			options[member] = [kind, insert_text]
+		return
+	_add_class_members(options, type_name)
+
+func _add_class_members(options: Dictionary, p_class_name: String) -> void:
+	if not ClassDB.class_exists(p_class_name):
+		return
+	for method_info in ClassDB.class_get_method_list(p_class_name, true):
+		var method_name := str(method_info.get("name", ""))
+		if method_name.is_empty() or method_name.begins_with("_"):
+			continue
+		var args: Array = method_info.get("args", [])
+		var placeholders := PackedStringArray()
+		for index in range(args.size()):
+			var argument: Dictionary = args[index]
+			placeholders.append(str(argument.get("name", "arg" + str(index + 1))))
+		options[method_name] = [CodeEdit.KIND_FUNCTION, method_name + "(" + ", ".join(placeholders) + ")"]
+	for property_info in ClassDB.class_get_property_list(p_class_name, true):
+		var property_name := str(property_info.get("name", ""))
+		if not property_name.is_empty() and not property_name.begins_with("_"):
+			options[property_name] = [CodeEdit.KIND_MEMBER, property_name]
+	for signal_info in ClassDB.class_get_signal_list(p_class_name, true):
+		var signal_name := str(signal_info.get("name", ""))
+		if not signal_name.is_empty():
+			options[signal_name] = [CodeEdit.KIND_SIGNAL, signal_name]
+
+func _add_current_file_symbols(options: Dictionary) -> void:
+	var source := _ar_editor.text
+	var function_regex := RegEx.new()
+	function_regex.compile("(?m)^\\s*(?:دالة|داله|func)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*\\(")
+	for match in function_regex.search_all(source):
+		var symbol := match.get_string(1)
+		var line_end := source.find("\n", match.get_start())
+		var declaration := source.substr(match.get_start(), (line_end - match.get_start()) if line_end >= 0 else source.length() - match.get_start())
+		var open_paren := declaration.find("(")
+		var close_paren := declaration.find(")", open_paren)
+		var arguments := ""
+		if open_paren >= 0 and close_paren > open_paren:
+			arguments = declaration.substr(open_paren + 1, close_paren - open_paren - 1)
+		options[symbol] = [CodeEdit.KIND_FUNCTION, symbol + "(" + arguments + ")"]
+	var signal_regex := RegEx.new()
+	signal_regex.compile("(?m)^\\s*(?:إشارة|اشارة|signal)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)")
+	for match in signal_regex.search_all(source):
+		var symbol := match.get_string(1)
+		options[symbol] = [CodeEdit.KIND_SIGNAL, symbol]
+	var variable_regex := RegEx.new()
+	variable_regex.compile("(?m)^\\s*(?:متغير|متغيّر|ثابت|var|const)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)")
+	for match in variable_regex.search_all(source):
+		var symbol := match.get_string(1)
+		options[symbol] = [CodeEdit.KIND_VARIABLE, symbol]
 
 func _on_filesystem_changed() -> void:
 	if not _is_scanning:

@@ -82,3 +82,58 @@ The recommended product path is now **transpile to real GDScript**, not the expe
 Each generated script has a companion `.gd.map.json` file containing the original `.ar` path and a generated-line-to-source-line table. Keyword translation currently preserves line positions; an automatically inserted default `extends Node` line is marked as synthetic (`0`) in the map. Godot's built-in debugger will initially show generated `.gd` paths/lines; the map is the basis for source-aware navigation and diagnostics, not a debugger UI integration yet.
 
 The previous `ScriptExtension` + native VM route remains in the source as an experimental backend, but it is no longer the recommended execution path for the user-facing language. The generated GDScript path is the priority.
+
+## Arabic editor: syntax highlighting and semantic completion
+
+The editor plugin now exposes a dedicated **Ar Script** bottom-panel editor from
+`Project > Tools > Ar Script: Open Arabic Editor...`. It edits `.ar` files directly,
+keeps the Arabic source as the source of truth, and offers **Save and Translate**.
+
+Editor features:
+
+- `CodeHighlighter` colors every keyword/alias declared by `tools/keywords.py`,
+  GDScript keywords, common built-ins and common Godot types. Strings and `#`
+  comments have separate regions.
+- `CodeEdit` provides line numbers, folding, automatic indentation, matching
+  brackets and string/comment-aware editing.
+- `Ctrl+Space` opens semantic completion. Typing `.` requests member completion.
+- Completion includes current-file functions/signals/variables, Arabic and native
+  keywords, built-in functions, Godot classes, and inherited methods/properties/
+  signals discovered through `ClassDB`.
+- Typed receivers such as `متغير اللاعب: CharacterBody2D` are resolved for member
+  completion. Common built-in Variant types (`Vector2`, `Vector3`, `Color`,
+  `String`, `Array`, `Dictionary`) have curated member lists.
+
+The completion engine is semantic within the available declaration/type hints, not
+an LSP or full GDScript type checker. It does not yet infer arbitrary expression
+return types, generic collection element types, project-script inheritance chains,
+or plugin-provided custom classes that are not registered in `ClassDB`. The custom
+editor is opened from the Tools menu; double-click integration with Godot's native
+Script Editor is not claimed. Godot 4.7 runtime validation is still required.
+
+Static editor integration checks:
+
+```sh
+python tests/check_ar_editor_features.py
+```
+
+
+## GDScript grammar compatibility (translator contract)
+
+Ar Script does not implement a second GDScript parser or runtime. It uses a
+source-preserving lexical translation layer: Arabic spellings of GDScript
+keywords/operators/annotations are replaced with their native GDScript tokens,
+while the rest of GDScript syntax is passed through unchanged. This makes native
+GDScript constructs available without reimplementing their grammar: annotations,
+class declarations, enums, typed variables/collections, accessors, static and
+regular functions, lambdas/Callable, match patterns and guards, loops, await,
+casts, operators, and native API expressions.
+
+See `examples/gdscript_full_grammar.ar` for a compatibility sample and
+`docs/GDSCRIPT_GRAMMAR_COMPATIBILITY.md` for the exact support boundary. The
+translator tests assert token-preserving conversion; only Godot's own GDScript
+parser can certify semantic/type validity for a given project and engine version.
+Python-only syntax aliases (try/except/finally, async, lambda, raise, del,
+global/nonlocal, and Python yield) are deliberately not translated into
+nonexistent GDScript constructs. Use GDScript's native `await` and `func(...)`
+lambda syntax instead.

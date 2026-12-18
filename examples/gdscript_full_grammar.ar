@@ -1,0 +1,73 @@
+# GDScript 4.x grammar compatibility sample for Ar Script.
+# Native GDScript grammar is preserved; Arabic tokens are translated.
+
+@أداة
+اسم_الصنف لاعب_تجريبي
+يمتد CharacterBody2D
+
+@تصدير_مدى(0, 200, 1)
+متغير الصحة: int = 100
+@جاهز_عند_البدء
+متغير الرسالة: Label
+
+ثابت السرعة_القصوى: float = 320.0
+تعداد الحالة {واقف, يمشي, يقفز}
+إشارة الصحة_تغيرت(القيمة_القديمة: int, القيمة_الجديدة: int)
+
+# Property accessors, typed collections, and inner classes.
+متغير الدرع: int = 0:
+    set(قيمة):
+        الدرع = clampi(قيمة, 0, 100)
+    get:
+        ارجع الدرع
+
+متغير الأهداف: Array[Node2D] = []
+متغير بيانات: Dictionary[String, Variant] = {}
+
+ساكن دالة احسب_ضرر(أساسي: float, مضاعف: float = 1.0) -> float:
+    ارجع أساسي * مضاعف
+
+دالة _ready() -> void:
+    اطبع("Ar Script / GDScript grammar")
+    الرسالة.text = "جاهز"
+
+دالة _physics_process(دلتا: float) -> void:
+    اذا not is_on_floor():
+        velocity.y += 980.0 * دلتا
+    وإلا_إذا Input.is_action_pressed("move_right"):
+        velocity.x = السرعة_القصوى
+    وإلا:
+        velocity.x = move_toward(velocity.x, 0.0, السرعة_القصوى * دلتا)
+    move_and_slide()
+
+@استدعاء_شبكي("authority", "call_local")
+دالة انتظر_ثم_أرسل() -> void:
+    انتظر get_tree().create_timer(0.25).timeout
+    emit_signal("الصحة_تغيرت", الصحة, الصحة)
+
+@تحذير_تجاهل("unused_parameter")
+دالة وصف_الحالة(القيمة: int) -> String:
+    طابق القيمة:
+        0:
+            ارجع "واقف"
+        _ عندما القيمة > 0:
+            ارجع "متحرك"
+        _:
+            ارجع "غير معروف"
+
+دالة اصنع_مستدعي() -> Callable:
+    متغير تحويل = func(قيمة: int) -> int: ارجع قيمة * 2
+    ارجع تحويل
+
+دالة افحص_الأهداف() -> void:
+    لكل هدف: Node2D في الأهداف:
+        اذا is_instance_valid(هدف):
+            هدف.queue_free()
+    لكل رقم في range(3):
+        اذا رقم == 2:
+            كسر
+
+class بيانات_داخلية:
+    متغير الاسم: String = "داخلية"
+    دالة اقرأ() -> String:
+        ارجع الاسم

@@ -47,3 +47,58 @@ It is not feature-complete and is not the primary route. It still lacks full Var
 - Pure C++ core tests cover the native translator, parser/AST subset, arithmetic/function VM, typed primitive API VM, and Unicode normalization.
 - The Godot editor plugin cannot be runtime-verified here because no Godot 4.7 executable/editor or built GDExtension binaries are available in the environment.
 - Do not claim editor attach, debugger remapping, or exported builds are verified until tested in Godot 4.7.
+
+## Arabic editor tooling (0.3.0)
+
+Implemented a dedicated bottom-panel `.ar` editor in the editor plugin. It uses
+Godot `CodeEdit` + `CodeHighlighter` for Arabic keyword/operator highlighting,
+GDScript keyword highlighting, common Godot types, comments and string regions.
+It enables line numbers, folding, automatic indentation, bracket completion and
+matching-brace highlighting.
+
+Semantic completion is driven by `CodeEdit` completion requests. It offers:
+
+- All Arabic source keywords and aliases from `tools/keywords.py`.
+- Native GDScript keywords and common built-in functions.
+- Current-file function signatures, signals and declared variables/constants.
+- Godot class names in type contexts.
+- Methods, properties and signals queried from `ClassDB` for the active base type.
+- Receiver inference for typed variables and common built-in value types.
+
+Known limits: this is not a full semantic analyzer/LSP. It does not resolve
+arbitrary expression return types, custom project-script class inheritance,
+all generic element types, or plugin classes not registered with `ClassDB`.
+The editor opens through `Project > Tools > Ar Script: Open Arabic Editor...`;
+Godot native Script Editor double-click integration is not implemented. These
+features have static integration tests, but the plugin has not yet been loaded
+inside a Godot 4.7 editor in this environment.
+
+
+## GDScript grammar compatibility pass (2026-12-18)
+
+The translator contract is now explicit: Ar Script is an Arabic lexical layer
+over native GDScript, not a replacement grammar. The scanner preserves native
+GDScript tokens and syntax byte-for-byte outside recognized Arabic tokens, while
+translating Arabic spellings for GDScript declarations, control flow, operators,
+annotations, literals, and selected built-ins. It is quote/comment/triple-string
+aware and preserves source line count.
+
+Added/expanded aliases include enum/static/when/elif/as/preload/load, export and
+editor annotations, rpc, onready, warning controls, abstract/icon/static-unload,
+and the existing declaration/control-flow/operator aliases. Annotation aliases
+are recognized only after `@`, so ordinary identifiers are not rewritten.
+`أو` maps to `elif` only at the start of a logical line and to `or` elsewhere.
+
+Native GDScript grammar is passed through, including typed declarations, typed
+arrays/dictionaries, accessors, inner classes, static functions, lambdas,
+Callable, match/when patterns, loops, await, casts, and API expressions. A
+representative C++ translation test and `examples/gdscript_full_grammar.ar`
+cover these constructs. Python-only syntax words are no longer translated to
+invalid GDScript tokens.
+
+This is broad GDScript 4.x syntax compatibility by pass-through, not a full
+independent grammar validator. The actual parser/type checker is Godot's GDScript
+parser after generation. Exact acceptance of version-specific grammar and
+project semantics must be verified by running the generated `.gd` through the
+target Godot 4.7 editor/headless executable; that engine-level validation was
+not available in this environment.

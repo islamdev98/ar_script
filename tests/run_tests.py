@@ -36,3 +36,6 @@ if len(out) != len(samples) or bad:
         print("MISMATCH", [hex(ord(c)) for c in s], "py=", [hex(ord(c)) for c in py], "cpp=", [hex(ord(c)) for c in cpp])
     sys.exit(f"normalize mismatch: {len(bad)} / {len(samples)}")
 print(f"normalize: C++ == Python على {len(samples)} عيّنة")
+
+# 3) تحقق ثابت من Syntax Highlighting وSemantic Autocomplete في إضافة المحرر
+subprocess.run([sys.executable, os.path.join(HERE, "check_ar_editor_features.py")], check=True)
