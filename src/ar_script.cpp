@@ -332,7 +332,6 @@ TypedArray<Dictionary> ArScript::_get_script_method_list() const {
 
 
 // Expose declared signals to Godot's editor/API reflection.
-namespace godot {
 TypedArray<Dictionary> ArScript::_get_script_signal_list() const {
 	TypedArray<Dictionary> out;
 	for (const ar::SignalDecl &signal : ast.signals) {
@@ -427,4 +426,3 @@ TypedArray<Dictionary> ArScript::_get_script_property_list() const {
 	}
 	return out;
 }
-} // namespace godot

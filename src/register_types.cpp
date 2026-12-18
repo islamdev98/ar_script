@@ -58,12 +58,14 @@ public:
         std::vector<const Variant *> pointers; pointers.reserve(arguments.size());
         for (const auto &arg : arguments) values.push_back(api_value_to_variant(arg));
         for (const Variant &value : values) pointers.push_back(&value);
-        Callable::CallError call_error;
-        Variant result = owner->callp(StringName(String::utf8(method.c_str(), (int)method.size())), pointers.data(), (int)pointers.size(), call_error);
-        if (call_error.error != Callable::CallError::CALL_OK) {
-            error = "Godot method '" + method + "' failed (CallError=" + std::to_string((int)call_error.error) + ")";
+        StringName method_name(String::utf8(method.c_str(), (int)method.size()));
+        if (!owner->has_method(method_name)) {
+            error = "Godot method not found: " + method;
             return false;
         }
+        Array call_args;
+        for (const Variant &value : values) call_args.push_back(value);
+        Variant result = owner->callv(method_name, call_args);
         if (!variant_to_api_value(result, return_value)) {
             error = "Godot method returned a Variant type not supported by Ar Script yet: " + method;
             return false;
