@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           cmake --version
-          cmake --build --help > /dev/null
+          echo "Runner OS: $RUNNER_OS"
           python --version
 
       - name: Cache build directories
