@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   core:
@@ -97,7 +97,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build
-          key: build-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml', 'cmake/**') }}
+          key: build-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/build.yml', 'cmake/**', 'src/**') }}
           restore-keys: |
             build-${{ matrix.name }}-
 

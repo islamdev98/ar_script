@@ -15,13 +15,9 @@
 #include <cstdlib>
 #include <cstdint>
 
-namespace godot {
-
-static ArRuntime *g_runtime = nullptr;
-ArRuntime *ar_get_runtime() { return g_runtime; }
-void ar_set_runtime(ArRuntime *p_runtime) { g_runtime = p_runtime; }
-
-} // namespace godot
+static godot::ArRuntime *g_runtime = nullptr;
+godot::ArRuntime *godot::ar_get_runtime() { return g_runtime; }
+void godot::ar_set_runtime(godot::ArRuntime *p_runtime) { g_runtime = p_runtime; }
 
 // ---------------------------------------------------------------------------
 // ScriptInstance: الغلاف اللي Godot بيكلمه لما سكريبت .ar يتربط بـ Node.
