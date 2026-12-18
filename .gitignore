@@ -4,3 +4,5 @@ build*/
 addons/ar_script/bin/*
 !addons/ar_script/bin/.gitkeep
 .godot/
+__pycache__/
+*.pyc

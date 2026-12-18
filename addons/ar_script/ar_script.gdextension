@@ -1,8 +1,18 @@
 [configuration]
 entry_symbol = "ar_script_library_init"
-compatibility_minimum = "4.4"
+compatibility_minimum = "4.7"
 reloadable = false
 
+; الأسماء بيولّدها CMakeLists.txt: libar_script.<platform>.<target>.<arch>.<ext>
+; debug = المحرر + نسخ debug، release = التصدير.
 [libraries]
-windows.debug.x86_64 = "res://addons/ar_script/bin/ar_script.windows.template_debug.x86_64.dll"
-windows.release.x86_64 = "res://addons/ar_script/bin/ar_script.windows.template_release.x86_64.dll"
+windows.debug.x86_64 = "res://addons/ar_script/bin/libar_script.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/ar_script/bin/libar_script.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/ar_script/bin/libar_script.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://addons/ar_script/bin/libar_script.linux.template_release.x86_64.so"
+macos.debug = "res://addons/ar_script/bin/libar_script.macos.template_debug.dylib"
+macos.release = "res://addons/ar_script/bin/libar_script.macos.template_release.dylib"
+android.debug.arm64 = "res://addons/ar_script/bin/libar_script.android.template_debug.arm64.so"
+android.release.arm64 = "res://addons/ar_script/bin/libar_script.android.template_release.arm64.so"
+web.debug.wasm32 = "res://addons/ar_script/bin/libar_script.web.template_debug.wasm32.wasm"
+web.release.wasm32 = "res://addons/ar_script/bin/libar_script.web.template_release.wasm32.wasm"

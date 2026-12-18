@@ -25,6 +25,7 @@ Variant ArResourceFormatLoader::_load(const String &p_path, const String &p_orig
 	Ref<ArScript> script;
 	script.instantiate();
 	script->_set_source_code(f->get_as_text());
+	script->_reload(false);
 	return script;
 }
 

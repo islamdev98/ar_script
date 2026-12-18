@@ -53,12 +53,12 @@ public:
 	// التحقق والإكمال
 	Dictionary _validate(const String &p_script, const String &p_path, bool p_validate_functions, bool p_validate_errors, bool p_validate_warnings, bool p_validate_safe_lines) const override;
 	String _validate_path(const String &p_path) const override { return String(); }
-	int32_t _find_function(const String &p_function, const String &p_code) const override { return -1; }
-	String _make_function(const String &p_class_name, const String &p_function_name, const PackedStringArray &p_function_args) const override { return String(); }
-	bool _can_make_function() const override { return false; }
+	int32_t _find_function(const String &p_function, const String &p_code) const override;
+	String _make_function(const String &p_class_name, const String &p_function_name, const PackedStringArray &p_function_args) const override;
+	bool _can_make_function() const override { return true; }
 	Error _open_in_external_editor(const Ref<Script> &p_script, int32_t p_line, int32_t p_column) override { return ERR_UNAVAILABLE; }
 	bool _overrides_external_editor() override { return false; }
-	Dictionary _complete_code(const String &p_code, const String &p_path, Object *p_owner) const override { return Dictionary(); }
+	Dictionary _complete_code(const String &p_code, const String &p_path, Object *p_owner) const override;
 	Dictionary _lookup_code(const String &p_code, const String &p_symbol, const String &p_path, Object *p_owner) const override { return Dictionary(); }
 	String _auto_indent_code(const String &p_code, int32_t p_from_line, int32_t p_to_line) const override { return p_code; }
 
@@ -85,7 +85,7 @@ public:
 	void _reload_tool_script(const Ref<Script> &p_script, bool p_soft_reload) override {}
 
 	// واجهة عامة
-	TypedArray<Dictionary> _get_public_functions() const override { return TypedArray<Dictionary>(); }
+	TypedArray<Dictionary> _get_public_functions() const override;
 	Dictionary _get_public_constants() const override { return Dictionary(); }
 	TypedArray<Dictionary> _get_public_annotations() const override { return TypedArray<Dictionary>(); }
 	bool _handles_global_class_type(const String &p_type) const override { return false; }

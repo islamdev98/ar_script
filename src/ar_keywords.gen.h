@@ -14,6 +14,13 @@ static const ArKeywordEntry AR_KEYWORDS[] = {
 	{ u8"دالة", u8"داله", "def" },
 	{ u8"داله", u8"داله", "def" },
 	{ u8"فئة", u8"فئه", "class" },
+	{ u8"متغير", u8"متغير", "var" },
+	{ u8"متغيّر", u8"متغير", "var" },
+	{ u8"ثابت", u8"ثابت", "const" },
+	{ u8"إشارة", u8"اشاره", "signal" },
+	{ u8"اشارة", u8"اشاره", "signal" },
+	{ u8"يمتد", u8"يمتد", "extends" },
+	{ u8"اسم_الصنف", u8"اسم_الصنف", "class_name" },
 	{ u8"صنف", u8"صنف", "class" },
 	{ u8"ارجع", u8"ارجع", "return" },
 	{ u8"أرجع", u8"ارجع", "return" },
@@ -69,4 +76,4 @@ static const ArKeywordEntry AR_KEYWORDS[] = {
 	{ u8"إلي", u8"الي", "" },
 	{ u8"كرر", u8"كرر", "" },
 };
-static const int AR_KEYWORD_COUNT = 64;
+static const int AR_KEYWORD_COUNT = 71;

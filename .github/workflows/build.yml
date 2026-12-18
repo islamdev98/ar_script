@@ -1,26 +1,137 @@
-name: build-windows
+name: build
+
 on:
   push:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# كل الأكشنز مثبّتة بـ commit SHA (التاج في التعليق). لتحديثها: git ls-remote <repo> refs/tags/<tag>
+
 jobs:
-  windows:
-    runs-on: windows-latest
+  core:
+    name: core tests + codegen + license
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Build (template_debug — يستخدمه المحرر)
-        run: |
-          cmake -S . -B build-debug -A x64 -DGODOTCPP_TARGET=template_debug
-          cmake --build build-debug --config Release --parallel
-
-      - name: Build (template_release — للتصدير)
-        run: |
-          cmake -S . -B build-release -A x64 -DGODOTCPP_TARGET=template_release
-          cmake --build build-release --config Release --parallel
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          name: ar_script-windows
+          python-version: "3.12"
+      - name: Core tests (normalize + lint)
+        run: python tests/run_tests.py
+      - name: Generated keywords header is up to date
+        run: |
+          python tools/gen_keywords.py
+          git diff --exit-code -- src/ar_keywords.gen.h
+      - name: License file present?
+        run: |
+          if ls LICENSE* COPYING* >/dev/null 2>&1; then
+            echo "license file found"
+          else
+            echo "::warning title=No LICENSE::مفيش ملف ترخيص. لا تنشر الـ binaries قبل ما المالك يقرر الترخيص (docs/LICENSING.md)."
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: core
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-2022
+            prefix: "windows."
+            configure: -A x64
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            prefix: "linux."
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
+          - name: macos-universal
+            os: macos-14
+            prefix: "macos."
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+          - name: android-arm64
+            os: ubuntu-22.04
+            prefix: "android."
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24
+          - name: web-wasm32
+            os: ubuntu-22.04
+            prefix: "web."
+            emsdk: "3.1.73"
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=${EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install Emscripten
+        if: matrix.emsdk != ''
+        shell: bash
+        run: |
+          git clone https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk"
+          git checkout 6abe5123c34a7751a2d5b679e856b2591ba04145 # tag 3.1.73
+          ./emsdk install "${{ matrix.emsdk }}"
+          ./emsdk activate "${{ matrix.emsdk }}"
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+
+      # بناء godot-cpp (توليد ~2000 ملف + ترجمتهم) هو الجزء البطيء، فبنعمل cache لمجلد البناء كله.
+      # التعديلات في src/ بتعيد ترجمة ملفاتنا بس.
+      - name: Cache build dir (godot-cpp)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build
+          key: build-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            build-${{ matrix.name }}-
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build ${{ matrix.configure }}
+
+      - name: Build (template_debug + template_release)
+        shell: bash
+        run: cmake --build build --config Release --target ar_script --parallel
+
+      - name: Verify the libraries were really produced
+        run: python tools/verify_artifacts.py --prefix "${{ matrix.prefix }}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ar_script-${{ matrix.name }}
+          path: addons/ar_script/bin
+          if-no-files-found: error
+
+  package:
+    name: package addon
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ar_script-*
+          path: addons/ar_script/bin
+          merge-multiple: true
+      - name: Verify every library listed in .gdextension exists
+        run: python tools/verify_artifacts.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ar_script-addon
           path: addons/ar_script
+          if-no-files-found: error

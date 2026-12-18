@@ -1,0 +1,196 @@
+// اختبارات للنواة النقية (بدون godot): التطبيع + الـ lint + كلمات التحكم.
+//   ar_core_test norm   : يقرأ أسطر UTF-8 من stdin ويطبع المطبَّع (للمقارنة مع normalize.py)
+//   ar_core_test        : يشغّل اختبارات الـ lint
+#include "../src/ar_lint.h"
+#include "../src/ar_transpiler.h"
+#include "../src/ar_ast.h"
+#include "../src/ar_normalize.h"
+#include "../src/ar_bytecode.h"
+
+#include <iostream>
+#include <string>
+
+using namespace ar;
+
+static int failures = 0;
+#define CHECK(cond)                                                              \
+	do {                                                                         \
+		if (!(cond)) {                                                           \
+			std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << "  " #cond "\n"; \
+			failures++;                                                          \
+		}                                                                        \
+	} while (0)
+
+static LintResult L(const std::string &utf8) { return lint(utf8_to_u32(utf8)); }
+static bool has_code(const LintResult &r, const char *code, int line = 0) {
+	for (auto &e : r.errors) {
+		if (e.code == code && (line == 0 || e.line == line)) return true;
+	}
+	return false;
+}
+static bool cf(const std::string &w) { return is_control_flow_normalized(normalize_word(utf8_to_u32(w))); }
+
+int main(int argc, char **argv) {
+	if (argc > 1 && std::string(argv[1]) == "norm") {
+		std::string line;
+		while (std::getline(std::cin, line)) {
+			std::cout << u32_to_utf8(normalize_word(utf8_to_u32(line))) << "\n";
+		}
+		return 0;
+	}
+
+	// ---- كلمات التحكم (البند 1) ----
+	CHECK(cf("اذا"));
+	CHECK(cf("إذا"));
+	CHECK(cf("إِذَا")); // بتشكيل
+	CHECK(cf("اِذا"));
+	CHECK(cf("أَرْجِع"));
+	CHECK(cf("ارجع"));
+	CHECK(cf("أخيراً"));
+	CHECK(cf("أخيراَ")); // تنوين فتح مكتوب بصيغة تانية
+	CHECK(cf("وإِلا"));
+	CHECK(cf("بينـــما")); // تطويل
+	CHECK(cf("لكل"));
+	CHECK(cf("حاول"));
+	CHECK(cf("امسك"));
+	CHECK(cf("كسر"));
+	CHECK(cf("استمرار"));
+	CHECK(cf("طابق"));
+	CHECK(cf("حالة"));
+	CHECK(cf("حالـة"));
+	CHECK(!cf("دالة"));
+	CHECK(!cf("تجاوز"));
+	CHECK(!cf("اطبع"));
+	CHECK(!cf(""));
+
+	// ---- lint: كود سليم ----
+	{
+		auto r = L("# تعليق\nدالة عند_البدء():\n    اطبع(\"أهلاً من آر\")\n\nدالة عند_التحديث(دلتا):\n    تجاوز\n");
+		CHECK(r.ok());
+		CHECK(r.functions.size() == 2);
+		if (r.functions.size() == 2) {
+			CHECK(r.functions[0].name == "عند_البدء" && r.functions[0].line == 2);
+			CHECK(r.functions[1].name == "عند_التحديث" && r.functions[1].line == 5);
+		}
+	}
+	CHECK(L("").ok());
+	CHECK(L("\n\n# بس تعليق\n").ok());
+	CHECK(L("اذا س: اطبع(1)\nاطبع(2)\n").ok()); // سطر واحد
+	CHECK(L("اذا س:\n    ا = 1\nوإلا:\n    ا = 2\n").ok());
+	CHECK(L("اذا س:\n    ا = 1\nأو ص:\n    ا = 2\n").ok()); // elif
+	CHECK(L("ق = [\n    1,\n    2,\n]\n").ok());
+	CHECK(L("ن = \"\"\"سطر\nسطرين\"\"\"\n").ok());
+	CHECK(L("ن = 'a\\\nb'\n").ok()); // نص مكمّل بشرطة مائلة عكسية
+	CHECK(L("س = 1 + \\\n    2\n").ok());
+	CHECK(L("دالة ف():\r\n    ارجع 1\r\n").ok()); // CRLF
+	CHECK(L("غير_متزامن دالة ف():\n    تجاوز\n").ok());
+	CHECK(L("اذا س:  # تعليق\n    تجاوز\n").ok());
+	CHECK(L("ز = {\"a\": 1}\n").ok()); // ':' جوه أقواس مش header
+	CHECK(L("ن = \"قوس ( مش مقفول جوه نص\"\n").ok());
+	CHECK(L("# ( تعليق فيه قوس\nس = 1\n").ok());
+	{
+		auto r = L("غير_متزامن دالة تحميل():\n    تجاوز\n");
+		CHECK(r.functions.size() == 1 && r.functions[0].name == "تحميل");
+	}
+
+	// ---- lint: أخطاء ----
+	CHECK(has_code(L("اطبع(\"ناقص\n"), "AR001", 1));
+	CHECK(has_code(L("ن = \"\"\"مفتوح\nلسه\n"), "AR001", 1));
+	CHECK(has_code(L("اطبع(1\n"), "AR008", 1));
+	CHECK(has_code(L("اطبع(1))\n"), "AR007", 1));
+	CHECK(has_code(L("ق = [1, 2)\n"), "AR007", 1));
+	CHECK(has_code(L("اذا س\n    تجاوز\n"), "AR002", 1));
+	CHECK(has_code(L("دالة ف()\n    تجاوز\n"), "AR002", 1));
+	CHECK(has_code(L("دالة ف():\nتجاوز\n"), "AR006", 1));
+	CHECK(has_code(L("دالة ف():\n"), "AR006", 1)); // كتلة ناقصة في آخر الملف
+	CHECK(has_code(L("س = 1\n    ص = 2\n"), "AR004", 2));
+	CHECK(has_code(L("اذا س:\n        ا = 1\n    ب = 2\n"), "AR005", 3));
+	CHECK(has_code(L("اذا س:\n \t ا = 1\n"), "AR003", 2));
+	CHECK(has_code(L("اذا س:\n    ا = 1\nاذا ص:\n\tب = 2\n"), "AR003", 4));
+	{
+		auto r = L("اذا س\n    اطبع(\"x\n");
+		CHECK(has_code(r, "AR002", 1));
+		CHECK(has_code(r, "AR001", 2));
+	}
+
+	// ---- Native translator: strings/comments remain untouched ----
+	{
+		auto tr = translate_to_gdscript(R"AR(دالة ابدأ():
+    اذا صحيح: # اذا لا تتحول
+        اطبع("دالة اذا")
+    أو خطأ:
+        ارجع لاشيء
+)AR");
+		CHECK(tr.ok());
+		CHECK(tr.source.find("func ابدأ():") != std::string::npos);
+		CHECK(tr.source.find("if true: # اذا لا تتحول") != std::string::npos);
+		CHECK(tr.source.find("\"دالة اذا\"") != std::string::npos);
+		CHECK(tr.source.find("elif false:") != std::string::npos);
+		CHECK(tr.source.find("return null") != std::string::npos);
+	}
+	{
+		auto tr = translate_to_gdscript(R"AR(س = "نص مفتوح)AR");
+		CHECK(!tr.ok() && tr.diagnostics[0].code == "AR101");
+	}
+
+	// ---- AST declaration parser ----
+	{
+		auto tr = translate_to_gdscript(R"AR(اسم_الصنف لاعب
+يمتد CharacterBody2D
+إشارة مات(السبب: String)
+متغير الصحة: int = 100
+ثابت السرعة = 240
+دالة عند_البدء():
+    تجاوز
+دالة اضرب(هدف: Node, قوة: float = 1.0) -> bool:
+    ارجع صحيح
+)AR");
+		auto parsed = parse_declarations(tr.source);
+		CHECK(tr.ok()); CHECK(parsed.ok());
+		CHECK(parsed.ast.class_name == "لاعب"); CHECK(parsed.ast.base_type == "CharacterBody2D");
+		CHECK(parsed.ast.functions.size() == 2); CHECK(parsed.ast.properties.size() == 2); CHECK(parsed.ast.signals.size() == 1);
+		if (parsed.ast.functions.size() == 2) { CHECK(parsed.ast.functions[1].parameters.size() == 2); CHECK(parsed.ast.functions[1].return_type == "bool"); }
+		if (parsed.ast.properties.size() == 2) { CHECK(parsed.ast.properties[0].type_name == "int"); CHECK(parsed.ast.properties[1].is_constant); }
+	}
+
+	// ---- Function compiler + VM execution ----
+	{
+		auto tr = translate_to_gdscript(R"AR(دالة احسب(الصحة, المكافأة):
+    متغير الناتج = الصحة + المكافأة * 2
+    ارجع الناتج - 1
+
+دالة ثابتة():
+    ارجع 42
+)AR");
+		auto script = compile_script_functions(tr.source);
+		CHECK(tr.ok()); CHECK(script.ok()); CHECK(script.functions.count("احسب") == 1);
+		auto call = execute_function(script, "احسب", {10.0, 5.0});
+		CHECK(call.ok); CHECK(call.value == 19.0);
+		auto constant = execute_function(script, "ثابتة");
+		CHECK(constant.ok); CHECK(constant.value == 42.0);
+		CHECK(!execute_function(script, "غير_موجودة").ok);
+		auto bad = compile_script_functions("func bad():\n    this_is_not_supported()\n");
+		CHECK(bad.ok()); CHECK(!execute_function(bad, "bad").ok);
+	}
+
+	// ---- Bytecode compiler + VM ----
+	{
+		auto program = compile_expression("(health + 5) * 2 - -3", 17);
+		CHECK(program.ok());
+		auto vm = execute(program, {{"health", 10.0}});
+		CHECK(vm.ok); CHECK(vm.value == 33.0);
+		auto missing = execute(compile_expression("unknown + 1"));
+		CHECK(!missing.ok && missing.error.find("غير معرّف") != std::string::npos);
+		auto divzero = execute(compile_expression("10 / (3 - 3)"));
+		CHECK(!divzero.ok && divzero.error.find("صفر") != std::string::npos);
+		CHECK(!compile_expression("(1 + 2").ok());
+		CHECK(!compile_expression("1 +").ok());
+	}
+
+	if (failures) {
+		std::cerr << failures << " اختبار فشل\n";
+		return 1;
+	}
+	std::cout << "كل اختبارات النواة نجحت\n";
+	return 0;
+}
