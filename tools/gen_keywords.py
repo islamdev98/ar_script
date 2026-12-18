@@ -4,6 +4,12 @@
 الاستخدام:  python tools/gen_keywords.py
 """
 import os, sys
+
+# The generated-file path can contain Arabic text on Windows checkouts.
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, os.path.dirname(__file__))
 from keywords import KEYWORDS, OR_WORDS  # noqa: E402
 from normalize import normalize_word  # noqa: E402

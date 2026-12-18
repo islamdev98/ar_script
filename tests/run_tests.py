@@ -5,6 +5,12 @@
 """
 import os, random, subprocess, sys, tempfile
 
+# Project paths and diagnostics may contain Arabic text; cp1252 consoles would
+# otherwise fail before the core test is compiled.
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
