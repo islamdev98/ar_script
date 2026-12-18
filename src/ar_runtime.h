@@ -9,6 +9,7 @@
 #include <gdextension_interface.h>
 #include <unordered_map>
 #include <string>
+#include <cstdint>
 
 class ArScript;
 

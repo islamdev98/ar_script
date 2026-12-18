@@ -2,6 +2,7 @@
 
 #include <godot_cpp/classes/resource_format_loader.hpp>
 #include <godot_cpp/classes/resource_format_saver.hpp>
+#include <cstdint>
 
 using namespace godot;
 

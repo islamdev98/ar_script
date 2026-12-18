@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cstdlib>
 #include <sstream>
+#include <algorithm>
+#include <utility>
 
 namespace ar { namespace {
 std::string trim(const std::string &s) { auto a=s.find_first_not_of(" \t\r"); if(a==std::string::npos)return {}; auto b=s.find_last_not_of(" \t\r"); return s.substr(a,b-a+1); }

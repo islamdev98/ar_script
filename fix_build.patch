@@ -1,8 +1,84 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index abdb93f..88f1299 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -97,9 +97,11 @@ endif()
+ set_target_properties(${_name} PROPERTIES
+     PREFIX "lib"
+     OUTPUT_NAME "${_out}"
+-    RUNTIME_OUTPUT_DIRECTORY "${AR_BIN_DIR}"
+-    LIBRARY_OUTPUT_DIRECTORY "${AR_BIN_DIR}"
+-    ARCHIVE_OUTPUT_DIRECTORY "${AR_BIN_DIR}"
++    # $<1:...> stops multi-config generators (Visual Studio) from appending
++    # a per-config subfolder such as bin/Release/.
++    RUNTIME_OUTPUT_DIRECTORY "$<1:${AR_BIN_DIR}>"
++    LIBRARY_OUTPUT_DIRECTORY "$<1:${AR_BIN_DIR}>"
++    ARCHIVE_OUTPUT_DIRECTORY "$<1:${AR_BIN_DIR}>"
+ )
+ 
+ if(EMSCRIPTEN)
+diff --git a/src/ar_api_vm.cpp b/src/ar_api_vm.cpp
+index 8c369c6..6ceaf46 100644
+--- a/src/ar_api_vm.cpp
++++ b/src/ar_api_vm.cpp
+@@ -3,6 +3,8 @@
+ #include <cctype>
+ #include <cstdlib>
+ #include <sstream>
++#include <algorithm>
++#include <utility>
+ 
+ namespace ar { namespace {
+ std::string trim(const std::string &s) { auto a=s.find_first_not_of(" \t\r"); if(a==std::string::npos)return {}; auto b=s.find_last_not_of(" \t\r"); return s.substr(a,b-a+1); }
+diff --git a/src/ar_language.h b/src/ar_language.h
+index b425c16..ffe9966 100644
+--- a/src/ar_language.h
++++ b/src/ar_language.h
+@@ -5,6 +5,7 @@
+ #include <godot_cpp/variant/dictionary.hpp>
+ #include <godot_cpp/variant/packed_string_array.hpp>
+ #include <godot_cpp/variant/typed_array.hpp>
++#include <cstdint>
+ 
+ using namespace godot;
+ 
+diff --git a/src/ar_resource_format.h b/src/ar_resource_format.h
+index d8578df..e0e727e 100644
+--- a/src/ar_resource_format.h
++++ b/src/ar_resource_format.h
+@@ -2,6 +2,7 @@
+ 
+ #include <godot_cpp/classes/resource_format_loader.hpp>
+ #include <godot_cpp/classes/resource_format_saver.hpp>
++#include <cstdint>
+ 
+ using namespace godot;
+ 
+diff --git a/src/ar_runtime.h b/src/ar_runtime.h
+index 5b9defb..d448101 100644
+--- a/src/ar_runtime.h
++++ b/src/ar_runtime.h
+@@ -9,6 +9,7 @@
+ #include <gdextension_interface.h>
+ #include <unordered_map>
+ #include <string>
++#include <cstdint>
+ 
+ class ArScript;
+ 
 diff --git a/src/ar_script.cpp b/src/ar_script.cpp
-index 2a944f1..26e9965 100644
+index 2a944f1..c2f7a25 100644
 --- a/src/ar_script.cpp
 +++ b/src/ar_script.cpp
-@@ -332,7 +332,6 @@ TypedArray<Dictionary> ArScript::_get_script_method_list() const {
+@@ -13,6 +13,7 @@
+ #include <unordered_map>
+ #include <string>
+ #include <cstdlib>
++#include <cstdint>
+ 
+ namespace godot {
+ 
+@@ -332,7 +333,6 @@ TypedArray<Dictionary> ArScript::_get_script_method_list() const {
  
  
  // Expose declared signals to Godot's editor/API reflection.
@@ -10,7 +86,7 @@ index 2a944f1..26e9965 100644
  TypedArray<Dictionary> ArScript::_get_script_signal_list() const {
  	TypedArray<Dictionary> out;
  	for (const ar::SignalDecl &signal : ast.signals) {
-@@ -427,4 +426,3 @@ TypedArray<Dictionary> ArScript::_get_script_property_list() const {
+@@ -427,4 +427,3 @@ TypedArray<Dictionary> ArScript::_get_script_property_list() const {
  	}
  	return out;
  }
