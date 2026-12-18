@@ -93,17 +93,19 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build
-          key: build-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          key: build-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', '.github/workflows/build.yml') }}
           restore-keys: |
             build-${{ matrix.name }}-
 
       - name: Configure
         shell: bash
-        run: cmake -S . -B build ${{ matrix.configure }}
+        run: |
+          cmake --version
+          cmake -S . -B build ${{ matrix.configure }} --log-level=VERBOSE
 
       - name: Build (template_debug + template_release)
         shell: bash
-        run: cmake --build build --config Release --target ar_script --parallel
+        run: cmake --build build --config Release --target ar_script --parallel --verbose
 
       - name: Verify the libraries were really produced
         run: python tools/verify_artifacts.py --prefix "${{ matrix.prefix }}"

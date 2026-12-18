@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 
+# CMake 3.30+ can populate FetchContent directly during configure.
+# This avoids the legacy godot-cpp-populate sub-build (and its extra
+# Visual Studio/Ninja project) that was failing in CI.
+if(POLICY CMP0168)
+    cmake_policy(SET CMP0168 NEW)
+endif()
+
 # لازم قبل project(): بيفعّل SHARED libs على Emscripten (الويب).
 set(CMAKE_PROJECT_ar_script_INCLUDE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/emscripten_shared.cmake)
 project(ar_script LANGUAGES CXX)
@@ -18,6 +25,7 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git
     GIT_TAG        ${AR_GODOTCPP_TAG}
     GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
 )
 FetchContent_MakeAvailable(godot-cpp)
 
