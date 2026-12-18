@@ -102,3 +102,12 @@ parser after generation. Exact acceptance of version-specific grammar and
 project semantics must be verified by running the generated `.gd` through the
 target Godot 4.7 editor/headless executable; that engine-level validation was
 not available in this environment.
+
+
+## Arabic Godot API Dictionary (2026-12-18)
+
+- Added `addons/ar_script/editor/api_dictionary.gd` with reviewed Arabic aliases for common Godot classes, built-in types, lifecycle callbacks, Node/CharacterBody methods, properties, Input APIs, and utility functions.
+- Added lexical identifier translation after keyword translation; quoted strings and comments are preserved.
+- The editor now builds `res://ar_generated/godot_api_catalog.json` from the running engine's ClassDB, including class inheritance, methods, argument names, properties, and signals.
+- Semantic completion and syntax highlighting consume the shared Arabic alias table; member aliases are filtered against the inferred ClassDB receiver.
+- Static tests pass. Runtime validation inside Godot 4.7 is still required. ClassDB inventory is exhaustive for the running build, but Arabic aliases are curated rather than falsely auto-translated for every API symbol.

@@ -1,6 +1,9 @@
 @tool
 extends EditorPlugin
 
+const ArabicAPI = preload("res://addons/ar_script/editor/api_dictionary.gd")
+const API_CATALOG_PATH := "res://ar_generated/godot_api_catalog.json"
+
 const GENERATED_DIR := "res://ar_generated"
 const MENU_ATTACH := "Ar Script: Attach .ar to Selected Node..."
 const MENU_REGENERATE := "Ar Script: Regenerate All .ar Scripts"
@@ -62,6 +65,7 @@ func _enter_tree() -> void:
 	add_tool_menu_item(MENU_REGENERATE, _regenerate_all)
 	add_tool_menu_item(MENU_OPEN_EDITOR, _open_ar_editor_dialog)
 	_build_ar_editor()
+	call_deferred("_refresh_api_catalog")
 	get_editor_interface().get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
 	call_deferred("_regenerate_all")
 
@@ -142,6 +146,9 @@ func _make_ar_highlighter() -> CodeHighlighter:
 	highlighter.symbol_color = Color("d0d0d0")
 	for word in AR_KEYWORDS:
 		highlighter.add_keyword_color(word, keyword_color)
+	for alias in ArabicAPI.ALIASES:
+		if alias not in AR_KEYWORDS:
+			highlighter.add_keyword_color(alias, builtin_color if str(ArabicAPI.ALIASES[alias]).to_lower() in ["node", "input", "print"] else type_color)
 	for word in BUILTIN_KEYWORDS:
 		highlighter.add_keyword_color(word, keyword_color)
 	for word in BUILTIN_FUNCTIONS:
@@ -199,10 +206,12 @@ func _refresh_completion_context() -> void:
 	_completion_class = "Node"
 	var source := _ar_editor.text
 	var extends_match := RegEx.new()
-	extends_match.compile("(?m)^\\s*(?:يمتد|extends)\\s+([A-Za-z_][A-Za-z0-9_]*)")
+	extends_match.compile("(?m)^\\s*(?:يمتد|extends)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)")
 	var found := extends_match.search(source)
-	if found != null and ClassDB.class_exists(found.get_string(1)):
-		_completion_class = found.get_string(1)
+	if found != null:
+		var canonical_parent := ArabicAPI.canonical_name(found.get_string(1))
+		if ClassDB.class_exists(canonical_parent):
+			_completion_class = canonical_parent
 
 func _request_completion() -> void:
 	if not is_instance_valid(_ar_editor):
@@ -218,7 +227,9 @@ func _populate_semantic_completion() -> void:
 	var after_dot := line_text.ends_with(".")
 	var options := {}
 	if after_dot:
-		_add_type_members(options, _infer_receiver_class(line_text))
+		_completion_class = _infer_receiver_class(line_text)
+		_add_type_members(options, _completion_class)
+		_add_arabic_api_aliases(options, true)
 	else:
 		if _is_type_completion_context(line_text):
 			for class_id in ClassDB.get_class_list():
@@ -231,6 +242,7 @@ func _populate_semantic_completion() -> void:
 			options[word] = [CodeEdit.KIND_FUNCTION, word + "()"]
 		_add_current_file_symbols(options)
 		_add_class_members(options, _completion_class)
+		_add_arabic_api_aliases(options, after_dot)
 	for label in options:
 		var item: Array = options[label]
 		_ar_editor.add_code_completion_option(item[0], label, item[1])
@@ -255,10 +267,10 @@ func _infer_receiver_class(line_text: String) -> String:
 		return _completion_class
 	var source := _ar_editor.text
 	var typed_regex := RegEx.new()
-	typed_regex.compile("(?m)(?:var|متغير|متغيّر|const|ثابت)\\s+" + receiver + "\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*)(?:\\[[^\\]]+\\])?")
+	typed_regex.compile("(?m)(?:var|متغير|متغيّر|const|ثابت)\\s+" + receiver + "\\s*:\\s*([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\[[^\\]]+\\])?")
 	var typed_match := typed_regex.search(source)
 	if typed_match != null:
-		return typed_match.get_string(1)
+		return ArabicAPI.canonical_name(typed_match.get_string(1))
 	var inferred_regex := RegEx.new()
 	inferred_regex.compile("(?m)(?:var|متغير|متغيّر)\\s+" + receiver + "\\s*:=\\s*\\$")
 	if inferred_regex.search(source) != null:
@@ -390,6 +402,7 @@ func _generate_one(source_path: String) -> String:
 		push_error("Ar Script: Could not load/translate source: " + source_path)
 		return ""
 	var translated: String = source_resource.call("get_translated_source")
+	translated = ArabicAPI.translate_identifiers(translated)
 	if translated.is_empty() and not str(source_resource.call("get_source_code")).is_empty():
 		push_error("Ar Script: Translation produced empty output: " + source_path)
 		return ""
@@ -465,3 +478,41 @@ func _write_source_map(source_path: String, generated_path: String, translated: 
 	if file != null:
 		file.store_string(map_text)
 		file.close()
+
+func _refresh_api_catalog() -> void:
+	var directory_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://ar_generated"))
+	if directory_error != OK and directory_error != ERR_ALREADY_EXISTS:
+		push_warning("Ar Script: Could not create API catalog directory.")
+		return
+	var catalog := ArabicAPI.build_classdb_catalog()
+	var file := FileAccess.open(API_CATALOG_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("Ar Script: Could not write generated Godot API catalog.")
+		return
+	file.store_string(JSON.stringify(catalog, "\t"))
+	file.close()
+
+func _add_arabic_api_aliases(options: Dictionary, members_only: bool) -> void:
+	var member_names := {}
+	if members_only and ClassDB.class_exists(_completion_class):
+		for method_info in ClassDB.class_get_method_list(_completion_class, true):
+			member_names[str(method_info.get("name", ""))] = true
+		for property_info in ClassDB.class_get_property_list(_completion_class, true):
+			member_names[str(property_info.get("name", ""))] = true
+		for signal_info in ClassDB.class_get_signal_list(_completion_class, true):
+			member_names[str(signal_info.get("name", ""))] = true
+	for alias in ArabicAPI.ALIASES:
+		var canonical := str(ArabicAPI.ALIASES[alias])
+		if members_only and not member_names.has(canonical):
+			continue
+		var kind := CodeEdit.KIND_MEMBER
+		var insert_text := alias
+		if canonical in ["Node", "Node2D", "Node3D", "Control", "CharacterBody2D", "CharacterBody3D", "RigidBody2D", "Area2D", "Area3D", "Vector2", "Vector3", "Color", "String", "Array", "Dictionary", "int", "float", "bool"]:
+			kind = CodeEdit.KIND_CLASS
+		elif canonical in ["_ready", "_process", "_physics_process"]:
+			kind = CodeEdit.KIND_FUNCTION
+			insert_text += "()"
+		elif canonical in ["print", "push_error", "push_warning", "get_node", "add_child", "queue_free", "emit_signal", "is_action_pressed", "is_action_just_pressed", "move_and_slide", "move_and_collide", "get_child_count", "call_deferred"]:
+			kind = CodeEdit.KIND_FUNCTION
+			insert_text += "()"
+		options[alias] = [kind, insert_text]

@@ -137,3 +137,8 @@ Python-only syntax aliases (try/except/finally, async, lambda, raise, del,
 global/nonlocal, and Python yield) are deliberately not translated into
 nonexistent GDScript constructs. Use GDScript's native `await` and `func(...)`
 lambda syntax instead.
+
+
+## Arabic Godot API names
+
+The editor plugin includes a shared Arabic alias dictionary for common Godot APIs. On startup it queries the active engine's `ClassDB` and writes a full canonical API inventory to `res://ar_generated/godot_api_catalog.json`. Arabic identifiers are translated lexically while preserving strings and comments. See `docs/ARABIC_GODOT_API_DICTIONARY.md` for coverage boundaries and details.

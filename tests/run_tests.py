@@ -39,3 +39,5 @@ print(f"normalize: C++ == Python على {len(samples)} عيّنة")
 
 # 3) تحقق ثابت من Syntax Highlighting وSemantic Autocomplete في إضافة المحرر
 subprocess.run([sys.executable, os.path.join(HERE, "check_ar_editor_features.py")], check=True)
+
+subprocess.run([sys.executable, os.path.join(HERE, "check_arabic_api_dictionary.py")], check=True)
