@@ -111,3 +111,14 @@ not available in this environment.
 - The editor now builds `res://ar_generated/godot_api_catalog.json` from the running engine's ClassDB, including class inheritance, methods, argument names, properties, and signals.
 - Semantic completion and syntax highlighting consume the shared Arabic alias table; member aliases are filtered against the inferred ClassDB receiver.
 - Static tests pass. Runtime validation inside Godot 4.7 is still required. ClassDB inventory is exhaustive for the running build, but Arabic aliases are curated rather than falsely auto-translated for every API symbol.
+
+
+## Native API alias integration pass (2026-12-18)
+
+- Added `tools/gen_api_aliases.py` and generated `src/ar_api_aliases.gen.h` from the reviewed editor alias dictionary. The native C++ translator and editor completion now share the same curated alias source.
+- The native translator maps reviewed Arabic class/type/singleton/member/property/lifecycle/function aliases to canonical Godot identifiers while preserving string literals and comments.
+- Added a declaration-name protection pass for declared variables/constants/signals/classes/loop variables and function parameters, so a user symbol whose spelling matches an API alias is not blindly rewritten.
+- Removed the editor's former second lexical identifier pass. That pass ran after native translation and could rewrite user-defined identifiers without access to the native declaration set.
+- Added `examples/arabic_movement.ar` and C++ regression coverage for Arabic base class, type, lifecycle, singleton, method and property aliases plus local-symbol preservation.
+- CI now regenerates and checks both generated translation tables.
+- Pure C++ and static editor tests pass in the current container. This is not a Godot 4.7 runtime verification: no Godot executable or built GDExtension binaries are present here. The declaration protection is lexical and intentionally not described as a full scope-aware semantic resolver yet.

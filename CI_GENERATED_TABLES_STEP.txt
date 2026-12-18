@@ -1,0 +1,5 @@
+Add this to the existing core CI job after Python is installed (do not replace your current CMakeLists.txt or workflow wholesale):
+
+python tools/gen_keywords.py
+python tools/gen_api_aliases.py
+git diff --exit-code -- src/ar_keywords.gen.h src/ar_api_aliases.gen.h

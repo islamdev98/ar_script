@@ -142,3 +142,29 @@ lambda syntax instead.
 ## Arabic Godot API names
 
 The editor plugin includes a shared Arabic alias dictionary for common Godot APIs. On startup it queries the active engine's `ClassDB` and writes a full canonical API inventory to `res://ar_generated/godot_api_catalog.json`. Arabic identifiers are translated lexically while preserving strings and comments. See `docs/ARABIC_GODOT_API_DICTIONARY.md` for coverage boundaries and details.
+
+## Arabic Godot API aliases
+
+The native translator now consumes the same reviewed alias dictionary used by the Arabic editor:
+
+```gdscript
+يمتد عقدة_ثنائية_الأبعاد
+متغير السرعة: عدد_عشري = 220.0
+
+دالة _عند_الجاهزية():
+    اطبع("مرحباً")
+
+دالة _معالجة(دلتا: عدد_عشري):
+    اذا إدخال.هل_ضغط_على("ui_right"):
+        الموضع.س += السرعة * دلتا
+```
+
+The translator emits ordinary GDScript (`extends Node2D`, `float`, `_ready`, `Input.is_action_pressed`, `position.x`, etc.). Strings and comments are preserved. Declared variable/constant/signal/class names and function parameters are protected from API-alias rewriting. The protection is lexical and conservative; it is not yet a complete scope-aware semantic resolver.
+
+The generated native alias header is maintained with:
+
+```sh
+python tools/gen_api_aliases.py
+```
+
+Run the core/static suite with `python tests/run_tests.py`. Godot 4.7 editor/headless runtime validation is still required before treating the editor integration as production-verified.

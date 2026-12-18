@@ -402,7 +402,6 @@ func _generate_one(source_path: String) -> String:
 		push_error("Ar Script: Could not load/translate source: " + source_path)
 		return ""
 	var translated: String = source_resource.call("get_translated_source")
-	translated = ArabicAPI.translate_identifiers(translated)
 	if translated.is_empty() and not str(source_resource.call("get_source_code")).is_empty():
 		push_error("Ar Script: Translation produced empty output: " + source_path)
 		return ""

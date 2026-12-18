@@ -163,6 +163,28 @@ int main(int argc, char **argv) {
 		CHECK(!tr.ok() && tr.diagnostics[0].code == "AR101");
 	}
 
+	// ---- Arabic Godot API aliases are translated, but declared user symbols stay Arabic ----
+	{
+		auto tr = translate_to_gdscript(R"AR(يمتد عقدة_ثنائية_الأبعاد
+متغير السرعة: عدد_عشري = 200.0
+متغير الموضع = 12
+دالة _عند_الجاهزية():
+    اطبع("جاهز")
+    إدخال.هل_ضغط_على("يمين")
+    الموضع = الموضع + السرعة
+)AR");
+		CHECK(tr.ok());
+		CHECK(tr.source.find("extends Node2D") != std::string::npos);
+		CHECK(tr.source.find("var السرعة: float = 200.0") != std::string::npos);
+		CHECK(tr.source.find("var الموضع = 12") != std::string::npos);
+		CHECK(tr.source.find("func _ready():") != std::string::npos);
+		CHECK(tr.source.find("print(\"جاهز\")") != std::string::npos);
+		CHECK(tr.source.find("Input.is_action_pressed(\"يمين\")") != std::string::npos);
+		CHECK(tr.source.find("الموضع = الموضع + السرعة") != std::string::npos);
+		auto api_property = translate_to_gdscript("دالة تحريك():\n    الموضع.س = الموضع.س + 1\n");
+		CHECK(api_property.source.find("position.x = position.x + 1") != std::string::npos);
+	}
+
 	// ---- GDScript grammar surface: native syntax passes through, Arabic aliases translate ----
 	{
 		auto tr = translate_to_gdscript(R"AR(@أداة

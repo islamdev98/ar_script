@@ -31,8 +31,9 @@ const ALIASES := {
 	"احذف_لاحقاً": "queue_free", "حرر": "free", "أرسل_إشارة": "emit_signal",
 	"اتصل": "call", "اتصل_لاحقاً": "call_deferred", "هل_داخل_الشجرة": "is_inside_tree",
 	"ابحث_عن_طفل": "find_child", "ابحث_عن_أطفال": "find_children",
-	# Common properties
+	# Common properties and vector components
 	"الموضع": "position", "الموضع_العالمي": "global_position", "الدوران": "rotation",
+	"س": "x", "ص": "y", "ع": "z",
 	"الدوران_العالمي": "global_rotation", "المقياس": "scale", "مرئي": "visible",
 	"نشط": "process_mode", "الاسم": "name", "المسار": "scene_file_path",
 	"السرعة_الحالية": "velocity", "التصادم": "collision_layer",
@@ -90,7 +91,8 @@ static func _builtin_methods(_type_name: String) -> Array:
 	return []
 
 static func translate_identifiers(source: String) -> String:
-	# Lexical pass: replace identifier tokens only; strings and comments remain byte-for-byte unchanged.
+	# Legacy helper only. Do not use this on .ar source: it has no declaration table
+	# and can rewrite user-defined names. The native C++ translator owns this pass.
 	var output := ""
 	var i := 0
 	var quote := ""
