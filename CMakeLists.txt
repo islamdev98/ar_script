@@ -15,7 +15,28 @@ FetchContent_MakeAvailable(godot-cpp)
 file(GLOB_RECURSE AR_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 add_library(ar_script SHARED ${AR_SOURCES})
 target_include_directories(ar_script PRIVATE src)
-target_link_libraries(ar_script PRIVATE godot-cpp)
+
+# اسم الـ target يختلف بين إصدارات godot-cpp، فندوّر عليه.
+set(AR_GODOT_TARGET "")
+foreach(_t godot-cpp godot::cpp godot-cpp::godot-cpp)
+    if(TARGET ${_t})
+        set(AR_GODOT_TARGET ${_t})
+        break()
+    endif()
+endforeach()
+message(STATUS "ar_script: godot-cpp target = '${AR_GODOT_TARGET}'")
+if(NOT AR_GODOT_TARGET)
+    message(FATAL_ERROR "ar_script: لم أجد target لـ godot-cpp")
+endif()
+target_link_libraries(ar_script PRIVATE ${AR_GODOT_TARGET})
+
+# شبكة أمان: مسارات الـ headers صراحةً (لو الـ target ما مرّرها).
+target_include_directories(ar_script SYSTEM PRIVATE
+    ${godot-cpp_SOURCE_DIR}/include
+    ${godot-cpp_SOURCE_DIR}/gdextension
+    ${godot-cpp_SOURCE_DIR}/gen/include
+    ${godot-cpp_BINARY_DIR}/gen/include
+)
 target_compile_options(ar_script PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 
 if(WIN32)
