@@ -1,0 +1,26 @@
+name: build-windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (template_debug — يستخدمه المحرر)
+        run: |
+          cmake -S . -B build-debug -A x64 -DGODOTCPP_TARGET=template_debug
+          cmake --build build-debug --config Release --parallel
+
+      - name: Build (template_release — للتصدير)
+        run: |
+          cmake -S . -B build-release -A x64 -DGODOTCPP_TARGET=template_release
+          cmake --build build-release --config Release --parallel
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ar_script-windows
+          path: addons/ar_script
